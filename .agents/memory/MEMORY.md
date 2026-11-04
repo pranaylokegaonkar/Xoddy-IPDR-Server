@@ -15,3 +15,4 @@
 - [Destructive-job uncertainty](destructive-job-uncertainty.md) — a timeout or vanished progress is an unknown outcome; never claim success or blindly repeat a deletion.
 - [Historical archive search](historical-archive-search.md) — Old Search uses isolated temporary copies; never restore archived records into the live flow table merely to search them.
 - [Archive uploads](archive-uploads.md) — .json.gz imports reuse archive storage but never qualify live rows for retention deletion; verify raw binary request bytes.
+- [Collector backpressure](collector-backpressure.md) — local disk staging bounds pending DB work; transactional receipts prevent duplicate replay after a crash.

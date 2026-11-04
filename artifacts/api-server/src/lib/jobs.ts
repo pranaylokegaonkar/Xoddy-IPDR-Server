@@ -1,4 +1,5 @@
-import { gzipSync } from "node:zlib";
+import { randomUUID } from "node:crypto";
+import { ARCHIVE_BATCH_RECORDS, encodeArchiveBatch } from "./archive-batch";
 import { and, eq, lt, lte, gte, isNotNull, inArray } from "drizzle-orm";
 import {
   db,
@@ -52,14 +53,14 @@ function sanitizeNasName(name: string): string {
   return name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "nas";
 }
 
-// `<NasName>_<NasIp>_<YYYY-MM-DD>_<HHMM>IST.json.gz`
+// Each bounded part keeps its fixed IST window and has a unique suffix.
 function archiveFileName(
   nasName: string,
   nasIp: string,
   windowStartMs: number,
 ): string {
   const { date, time } = istDateTimeStamp(windowStartMs);
-  return `${sanitizeNasName(nasName)}_${nasIp}_${date}_${time}IST.json.gz`;
+  return `${sanitizeNasName(nasName)}_${nasIp}_${date}_${time}IST_${randomUUID()}.json.gz`;
 }
 
 export interface CompressionResult {
@@ -258,7 +259,7 @@ async function compressBacklog(): Promise<CompressionResult[]> {
     .from(nasDevicesTable);
   const nasMap = new Map(nasRows.map((n) => [n.id, n]));
 
-  // Process one fully-elapsed window per transaction, oldest first. This keeps a
+  // Process one bounded part of a fully-elapsed window per transaction, oldest first. This keeps a
   // large first-time backlog from (a) loading every unarchived record into
   // memory at once and (b) holding a single long-running transaction — either of
   // which can exhaust memory or exceed a reverse-proxy timeout. Each window's
@@ -312,7 +313,8 @@ async function compressBacklog(): Promise<CompressionResult[]> {
             gte(flowRecordsTable.endTime, periodStart),
             lt(flowRecordsTable.endTime, periodEnd),
           ),
-        );
+        )
+        .limit(ARCHIVE_BATCH_RECORDS);
 
       if (windowRows.length === 0) return null;
 
@@ -337,10 +339,7 @@ async function compressBacklog(): Promise<CompressionResult[]> {
         const fileName = archiveFileName(nasName, nasIp, windowStartMs);
         compressionProgress.currentFileName = fileName;
 
-        const serialized = JSON.stringify(rows);
-        const originalBytes = Buffer.byteLength(serialized, "utf8");
-        const compressed = gzipSync(serialized);
-        const compressedBytes = compressed.length;
+        const { originalBytes, compressed, compressedBytes } = await encodeArchiveBatch(rows);
 
         const [archive] = await tx
           .insert(flowArchivesTable)
@@ -359,7 +358,16 @@ async function compressBacklog(): Promise<CompressionResult[]> {
             periodStart,
             periodEnd,
           })
-          .returning();
+          .returning({
+            id: flowArchivesTable.id,
+            fileName: flowArchivesTable.fileName,
+            recordCount: flowArchivesTable.recordCount,
+            originalBytes: flowArchivesTable.originalBytes,
+            compressedBytes: flowArchivesTable.compressedBytes,
+            periodStart: flowArchivesTable.periodStart,
+            periodEnd: flowArchivesTable.periodEnd,
+            createdAt: flowArchivesTable.createdAt,
+          });
 
         for (const r of rows) archivedIds.push(r.id);
 

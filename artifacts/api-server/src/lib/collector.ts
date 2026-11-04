@@ -1,6 +1,10 @@
 import dgram from "node:dgram";
-import { eq } from "drizzle-orm";
-import { db, nasDevicesTable, flowRecordsTable } from "@workspace/db";
+import { eq, inArray, lt } from "drizzle-orm";
+import { db, nasDevicesTable, flowRecordsTable, collectorReceiptsTable } from "@workspace/db";
+import path from "node:path";
+import { DiskSpool } from "./disk-spool";
+import { runtimeStateRoot } from "./runtime-state";
+import { access } from "node:fs/promises";
 import { logger } from "./logger";
 import type { InsertFlowRecord } from "@workspace/db";
 
@@ -375,49 +379,117 @@ function parsePacket(msg: Buffer, exporter: string): ParsedFlow[] {
   }
 }
 
-async function persistFlows(srcAddress: string, flows: ParsedFlow[]) {
-  if (flows.length === 0) return;
-  const [nas] = await db
-    .select()
-    .from(nasDevicesTable)
-    .where(eq(nasDevicesTable.ipAddress, srcAddress));
-  if (!nas || !nas.enabled) return;
+type StagedPacket = { srcAddress: string; flows: ParsedFlow[] };
 
-  const rows: InsertFlowRecord[] = flows.map((f) => ({
-    nasId: nas.id,
-    srcIp: f.srcIp,
-    dstIp: f.dstIp,
-    srcNatIp: f.srcNatIp,
-    dstNatIp: f.dstNatIp,
-    srcPort: f.srcPort,
-    dstPort: f.dstPort,
-    protocol: f.protocol,
-    bytes: f.bytes,
-    packets: f.packets,
-    flowVersion: f.flowVersion,
-    startTime: f.startTime,
-    endTime: f.endTime,
-    flowDate: f.startTime.toISOString().slice(0, 10),
-  }));
-
-  await db.insert(flowRecordsTable).values(rows);
-  await db
-    .update(nasDevicesTable)
-    .set({ lastSeenAt: new Date() })
-    .where(eq(nasDevicesTable.id, nas.id));
+export async function persistPackets(packets: { id: string; value: StagedPacket }[]) {
+  if (packets.length === 0) return;
+  await db.transaction(async (tx) => {
+    const receipts = await tx.insert(collectorReceiptsTable)
+      .values(packets.map((packet) => ({ id: packet.id })))
+      .onConflictDoNothing().returning({ id: collectorReceiptsTable.id });
+    const fresh = new Set(receipts.map((receipt) => receipt.id));
+    const pending = packets.filter((packet) => fresh.has(packet.id));
+    if (pending.length === 0) return;
+    const sources = [...new Set(pending.map((packet) => packet.value.srcAddress))];
+    const devices = await tx
+      .select()
+      .from(nasDevicesTable)
+      .where(inArray(nasDevicesTable.ipAddress, sources));
+    const byAddress = new Map(devices.filter((nas) => nas.enabled).map((nas) => [nas.ipAddress, nas]));
+    const seen = new Set<number>();
+    let rows: InsertFlowRecord[] = [];
+    for (const packet of pending) {
+      const nas = byAddress.get(packet.value.srcAddress);
+      if (!nas) continue;
+      seen.add(nas.id);
+      for (const f of packet.value.flows) rows.push({
+        nasId: nas.id,
+        srcIp: f.srcIp,
+        dstIp: f.dstIp,
+        srcNatIp: f.srcNatIp,
+        dstNatIp: f.dstNatIp,
+        srcPort: f.srcPort,
+        dstPort: f.dstPort,
+        protocol: f.protocol,
+        bytes: f.bytes,
+        packets: f.packets,
+        flowVersion: f.flowVersion,
+        startTime: new Date(f.startTime),
+        endTime: new Date(f.endTime),
+        flowDate: new Date(f.startTime).toISOString().slice(0, 10),
+      });
+      // Keep statements below PostgreSQL's parameter limit, even for dense exports.
+      while (rows.length >= 1000) {
+        await tx.insert(flowRecordsTable).values(rows.slice(0, 1000));
+        rows = rows.slice(1000);
+      }
+    }
+    if (rows.length) await tx.insert(flowRecordsTable).values(rows);
+    if (seen.size) {
+      await tx.update(nasDevicesTable)
+        .set({ lastSeenAt: new Date() })
+        .where(inArray(nasDevicesTable.id, [...seen]));
+    }
+  });
 }
 
 export function startCollector(): void {
   const socket = dgram.createSocket("udp4");
+  // Decode templates at receipt time, then stage decoded data locally. This
+  // avoids losing exporter template context when a pending packet is replayed.
+  const spool = new DiskSpool<StagedPacket>(
+    path.join(runtimeStateRoot(), "collector"),
+    async (packetId, packet) => {
+      await persistPackets([{ id: packetId, value: packet }]);
+    },
+    async (packetIds) => {
+      await db.delete(collectorReceiptsTable).where(inArray(collectorReceiptsTable.id, packetIds));
+    },
+    persistPackets,
+  );
+  let lastDrainError = 0;
+  const drain = () => void spool.drain().catch((err) => {
+    // Retain staged files for retry; do not create an unbounded promise backlog
+    // or flood the log while PostgreSQL is unavailable.
+    if (Date.now() - lastDrainError > 10000) {
+      lastDrainError = Date.now();
+      logger.error({ err }, "Collector backlog retained on local disk; database writer will retry");
+    }
+  });
+  const drainTimer = setInterval(drain, 100);
+  drainTimer.unref();
+  drain();
+  // A crash between unlink and receipt cleanup can leave a receipt behind.
+  // Never expire a receipt for a packet that is still waiting on disk.
+  let pruning = false;
+  const pruneReceipts = async () => {
+    if (pruning) return;
+    pruning = true;
+    try {
+      const stale = await db.select({ id: collectorReceiptsTable.id })
+        .from(collectorReceiptsTable)
+        .where(lt(collectorReceiptsTable.createdAt, new Date(Date.now() - 86400000)))
+        .limit(100);
+      for (const receipt of stale) {
+        try {
+          await access(path.join(runtimeStateRoot(), "collector", `${receipt.id}.json`));
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+          await db.delete(collectorReceiptsTable).where(eq(collectorReceiptsTable.id, receipt.id));
+        }
+      }
+    } catch (err) {
+      logger.warn({ err }, "Collector receipt cleanup deferred");
+    } finally { pruning = false; }
+  };
+  setInterval(() => void pruneReceipts(), 60000).unref();
 
   socket.on("message", (msg, rinfo) => {
     try {
       const flows = parsePacket(msg, rinfo.address);
-      void persistFlows(rinfo.address, flows).catch((err) => {
-        logger.error({ err }, "Failed to persist flows");
-      });
+      if (flows.length > 0) spool.enqueue({ srcAddress: rinfo.address, flows });
     } catch (err) {
-      logger.error({ err }, "Failed to parse flow packet");
+      logger.error({ err }, "Failed to decode/stage flow packet; check local disk space and permissions");
     }
   });
 
@@ -425,7 +497,17 @@ export function startCollector(): void {
     logger.error({ err }, "NetFlow collector socket error");
   });
 
-  socket.bind(collectorPort(), () => {
+  socket.bind(collectorPort(), collectorHost(), () => {
+    try {
+      socket.setRecvBufferSize(16 * 1024 * 1024);
+      const receiveBufferBytes = socket.getRecvBufferSize();
+      logger.info({ receiveBufferBytes }, "Collector UDP receive buffer");
+      if (receiveBufferBytes < 16 * 1024 * 1024) {
+        logger.warn("UDP receive buffer was capped by the OS; review net.core.rmem_max on the collector host");
+      }
+    } catch (err) {
+      logger.warn({ err }, "Unable to increase UDP receive buffer; using the OS default");
+    }
     logger.info(
       { port: collectorPort() },
       "NetFlow/IPFIX collector listening (UDP)",

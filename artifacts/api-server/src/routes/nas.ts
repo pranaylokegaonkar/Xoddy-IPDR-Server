@@ -229,8 +229,7 @@ router.get("/nas/:id/config", async (req, res): Promise<void> => {
 // Start a background deletion of this NAS's flow records. Two scopes exist:
 //  - "unarchived": keep already-compressed batches, purge only the live buffer.
 //  - "all": purge every record for the NAS. The durable gzip archive files in
-//    `flow_archives` remain (downloadable on the Archives page), so no IPDR data
-//    is lost — only the redundant hot-table rows go.
+//    `flow_archives` remain. Unarchived originals without a backup are lost.
 // Either can be millions of rows, so it must NOT run synchronously: a large
 // DELETE can outlast the reverse-proxy request timeout and surface as a 504. The
 // handler validates, fires the background job, and responds 202; the client polls
@@ -253,7 +252,11 @@ async function handleDeleteNasFlows(
     res.status(404).json({ error: "NAS not found" });
     return;
   }
-  const started = startNasFlowDeletion(nas.id, nas.name, scope);
+  const started = await startNasFlowDeletion(nas.id, nas.name, scope);
+  if (!started) {
+    res.status(409).json({ error: "A deletion is already running for this NAS. Wait and check its progress before starting another." });
+    return;
+  }
   // Only audit when a new job actually began; a duplicate request while one is
   // already running is a no-op and must not produce a misleading log entry.
   if (started) {
@@ -277,13 +280,14 @@ router.delete("/nas/:id/flows/all", (req, res) =>
 );
 
 // Live status of a NAS's flow deletion (either scope) — start time, counts, % done, ETA.
-router.get("/nas/:id/flows/deletion-status", (req, res): void => {
+router.get("/nas/:id/flows/deletion-status", async (req, res): Promise<void> => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id)) {
+  if (!Number.isInteger(id) || id <= 0) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  res.json(getNasFlowDeletionStatus(id));
+  res.setHeader("Cache-Control", "no-store");
+  res.json(await getNasFlowDeletionStatus(id));
 });
 
 export default router;

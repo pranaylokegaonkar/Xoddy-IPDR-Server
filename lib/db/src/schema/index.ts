@@ -6,3 +6,4 @@ export * from "./flow-archives";
 export * from "./audit-logs";
 export * from "./archive-logs";
 export * from "./user-sessions";
+export * from "./collector-receipts";

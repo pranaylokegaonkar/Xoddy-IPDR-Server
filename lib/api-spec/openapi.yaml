@@ -587,6 +587,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeletionStarted"
+        "409":
+          description: Another deletion is already running for this NAS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: Not found
           content:
@@ -600,9 +606,9 @@ paths:
       summary: Start background deletion of ALL of a NAS device's flow records
       description: >-
         Removes every flow record for the NAS (archived + unarchived). The
-        durable gzip archive files remain available on the Archives page, so no
-        IPDR data is lost — only the redundant hot-table rows are purged. Poll
-        the deletion-status endpoint for progress.
+        archive files remain available on the Archives page. Unarchived originals
+        without a backup are permanently lost. Poll the deletion-status endpoint
+        for progress; missing checkpoints or interrupted runs are not success.
       parameters:
         - $ref: "#/components/parameters/IdParam"
       responses:
@@ -612,6 +618,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeletionStarted"
+        "409":
+          description: Another deletion is already running for this NAS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: Not found
           content:
@@ -622,7 +634,7 @@ paths:
     get:
       operationId: getNasFlowDeletionStatus
       tags: [nas]
-      summary: Live status of a NAS device's unarchived flow deletion
+      summary: Checkpointed status of a NAS device's flow deletion
       parameters:
         - $ref: "#/components/parameters/IdParam"
       responses:

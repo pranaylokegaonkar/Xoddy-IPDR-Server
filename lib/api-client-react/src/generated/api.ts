@@ -2447,7 +2447,7 @@ export const getDeleteAllNasFlowsUrl = (id: number,) => {
 }
 
 /**
- * Removes every flow record for the NAS (archived + unarchived). The durable gzip archive files remain available on the Archives page, so no IPDR data is lost — only the redundant hot-table rows are purged. Poll the deletion-status endpoint for progress.
+ * Removes every flow record for the NAS (archived + unarchived). The archive files remain available on the Archives page. Unarchived originals without a backup are permanently lost. Poll the deletion-status endpoint for progress; missing checkpoints or interrupted runs are not success.
  * @summary Start background deletion of ALL of a NAS device's flow records
  */
 export const deleteAllNasFlows = async (id: number, options?: RequestInit): Promise<DeletionStarted> => {
@@ -2518,7 +2518,7 @@ export const getGetNasFlowDeletionStatusUrl = (id: number,) => {
 }
 
 /**
- * @summary Live status of a NAS device's unarchived flow deletion
+ * @summary Checkpointed status of a NAS device's flow deletion
  */
 export const getNasFlowDeletionStatus = async (id: number, options?: RequestInit): Promise<NasFlowDeletionStatus> => {
 
@@ -2565,7 +2565,7 @@ export type GetNasFlowDeletionStatusQueryError = ErrorType<unknown>
 
 
 /**
- * @summary Live status of a NAS device's unarchived flow deletion
+ * @summary Checkpointed status of a NAS device's flow deletion
  */
 
 export function useGetNasFlowDeletionStatus<TData = Awaited<ReturnType<typeof getNasFlowDeletionStatus>>, TError = ErrorType<unknown>>(

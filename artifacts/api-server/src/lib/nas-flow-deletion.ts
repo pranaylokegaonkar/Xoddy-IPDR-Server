@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import { db, flowRecordsTable } from "@workspace/db";
 import { logger } from "./logger";
+import { saveDeletionCheckpoint, readDeletionCheckpoint, interruptedDeletion } from "./deletion-checkpoint";
 
 // Deleting a NAS's unarchived flow records can mean removing millions of rows
 // (one device showed ~5.8M). A synchronous DELETE would outlast the reverse-proxy
@@ -45,11 +46,11 @@ export interface NasFlowDeletionStatus {
 // one for this NAS is already running (an impatient double-click can't launch two
 // passes at once). The route uses this so its audit log + response reflect whether
 // a job was actually started. The client polls getNasFlowDeletionStatus either way.
-export function startNasFlowDeletion(
+export async function startNasFlowDeletion(
   nasId: number,
   nasName: string,
   scope: NasFlowDeletionScope = "unarchived",
-): boolean {
+): Promise<boolean> {
   const existing = deletions.get(nasId);
   if (existing?.running) return false;
 
@@ -65,6 +66,12 @@ export function startNasFlowDeletion(
     lastError: null,
   };
   deletions.set(nasId, state);
+  try {
+    await saveDeletionCheckpoint(nasId, state);
+  } catch (err) {
+    deletions.delete(nasId);
+    throw err; // Do not begin destructive work without a writable checkpoint.
+  }
 
   void runDeletion(state).catch((err) => {
     state.lastError = err instanceof Error ? err.message : String(err);
@@ -116,6 +123,7 @@ async function runDeletion(state: NasDeletionState): Promise<void> {
       .from(flowRecordsTable)
       .where(scopeConds(lte(flowRecordsTable.id, cutoffId)));
     state.totalCount = countRow?.count ?? 0;
+    await saveDeletionCheckpoint(state.nasId, state);
 
     // Delete in bounded batches until none remain. Bounds memory and
     // per-statement time, and keeps progress (deletedCount) advancing for the
@@ -138,22 +146,29 @@ async function runDeletion(state: NasDeletionState): Promise<void> {
       const deleted = result.rowCount ?? 0;
       if (deleted === 0) break;
       state.deletedCount += deleted;
+      await saveDeletionCheckpoint(state.nasId, state);
     }
 
     logger.info(
       { nasId: state.nasId, scope: state.scope, deleted: state.deletedCount },
       "Deleted flow records for NAS",
     );
+  } catch (err) {
+    state.lastError = err instanceof Error ? err.message : String(err);
+    throw err;
   } finally {
     state.running = false;
     state.finishedAtMs = Date.now();
+    await saveDeletionCheckpoint(state.nasId, state);
   }
 }
 
 // Snapshot progress, computing elapsed/percent/ETA on read. Returns an idle
 // default when no deletion has ever been started for this NAS.
-export function getNasFlowDeletionStatus(nasId: number): NasFlowDeletionStatus {
-  const s = deletions.get(nasId);
+export async function getNasFlowDeletionStatus(nasId: number): Promise<NasFlowDeletionStatus> {
+  const active = deletions.get(nasId);
+  const saved = active ?? await readDeletionCheckpoint<NasDeletionState>(nasId);
+  const s = active ?? (saved ? interruptedDeletion(saved) : null);
   if (!s) {
     return {
       nasId,
@@ -166,7 +181,7 @@ export function getNasFlowDeletionStatus(nasId: number): NasFlowDeletionStatus {
       progressPercent: null,
       elapsedSeconds: null,
       etaSeconds: null,
-      lastError: null,
+      lastError: "Deletion status is unavailable, possibly because the service restarted before checkpointing was installed. Check remaining records; completion is not confirmed.",
     };
   }
 

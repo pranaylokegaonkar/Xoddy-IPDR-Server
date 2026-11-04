@@ -37,25 +37,33 @@ export default function NasList() {
 
   // Live status of an in-progress unarchived-flow deletion for one NAS. Poll fast
   // while running, slow once done (the banner lingers briefly at 100%).
-  const [deletingNasId, setDeletingNasId] = useState<number | null>(null);
+  const [deletingNasId, setDeletingNasId] = useState<number | null>(() => {
+    try {
+      const id = Number(sessionStorage.getItem("nas-flow-deletion"));
+      return Number.isInteger(id) && id > 0 ? id : null;
+    } catch { return null; }
+  });
   const { data: deletionStatus } = useGetNasFlowDeletionStatus(deletingNasId ?? 0, {
     query: {
       queryKey: getGetNasFlowDeletionStatusQueryKey(deletingNasId ?? 0),
       enabled: deletingNasId != null,
       refetchInterval: (query) =>
-        (query.state.data as { running?: boolean } | undefined)?.running ? 800 : 2000,
+        (query.state.data as { running?: boolean } | undefined)?.running ? 1500 : false,
+      retry: false,
     },
   });
 
   // Fire the completion toast + refresh exactly once when a run finishes.
-  const wasDeleting = useRef(false);
+  const wasDeleting = useRef(deletingNasId != null);
   useEffect(() => {
     if (deletingNasId == null || !deletionStatus) return;
     if (wasDeleting.current && !deletionStatus.running) {
       wasDeleting.current = false;
       queryClient.invalidateQueries({ queryKey: getGetNasListQueryKey() });
-      if (deletionStatus.lastError) {
-        toast({ title: "Deletion failed", description: deletionStatus.lastError, variant: "destructive" });
+      try { sessionStorage.removeItem("nas-flow-deletion"); } catch { /* Storage can be blocked. */ }
+      if (deletionStatus.lastError || !deletionStatus.startedAt) {
+        toast({ title: "Deletion not confirmed", description: deletionStatus.lastError || "No saved deletion status. Check remaining records.", variant: "destructive" });
+        return; // Keep the warning visible; never display a success timer.
       } else {
         toast({
           title: deletionStatus.scope === "all" ? "All flow data deleted" : "Unarchived data deleted",
@@ -134,6 +142,7 @@ export default function NasList() {
           // poller starts fresh, then begin polling for live progress.
           queryClient.removeQueries({ queryKey: getGetNasFlowDeletionStatusQueryKey(id) });
           wasDeleting.current = true;
+          try { sessionStorage.setItem("nas-flow-deletion", String(id)); } catch { /* Storage can be blocked. */ }
           setDeletingNasId(id);
           setFlowDeleteNas(null);
         },
@@ -171,7 +180,7 @@ export default function NasList() {
                   <span className="text-sm font-medium">
                     {deletionStatus.running
                       ? (deletionStatus.scope === "all" ? "Deleting all flow data" : "Deleting unarchived data")
-                      : "Deletion complete"}
+                      : (deletionStatus.lastError || !deletionStatus.startedAt ? "Deletion failed / status unknown" : "Deletion complete")}
                   </span>
                   <span className="font-mono text-xs text-amber-700 truncate">
                     {deletingNas?.name ?? `NAS #${deletingNasId}`}
@@ -200,6 +209,12 @@ export default function NasList() {
                   </span>
                 </div>
               </div>
+              {deletionStatus.lastError && (
+                <div className="mt-2 flex items-start justify-between gap-3">
+                  <p role="alert" className="text-sm text-destructive">{deletionStatus.lastError}</p>
+                  <Button size="sm" variant="outline" onClick={() => setDeletingNasId(null)}>Dismiss</Button>
+                </div>
+              )}
               <div className="mt-3 h-2 w-full rounded-full bg-muted overflow-hidden">
                 <div
                   className="h-full rounded-full bg-amber-500 transition-all duration-500"
@@ -310,7 +325,7 @@ export default function NasList() {
               <RadioGroupItem value="all" id="scope-all" className="mt-0.5" />
               <span className="space-y-1">
                 <span className="block text-sm font-medium">Everything</span>
-                <span className="block text-xs text-muted-foreground font-normal">Removes all flow records (archived + unarchived). The downloadable archive files on the Archives page are kept, so no archived data is lost.</span>
+                <span className="block text-xs text-muted-foreground font-normal">Permanently removes all original flow records (archived + unarchived) present when deletion starts. Archive files are kept. Unarchived records without a backup will be lost.</span>
               </span>
             </Label>
           </RadioGroup>

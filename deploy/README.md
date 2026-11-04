@@ -1,5 +1,46 @@
 # Replit → GitHub → Ubuntu update
 
+## Memory-safety release: first update on an existing Ubuntu server
+
+This release adds a small `collector_receipts` table through the normal schema
+push. It is used to prevent duplicate flow inserts when staged packets replay.
+The collector now stages decoded packets on **local disk**, writes bounded
+multi-packet transactions, and replays the backlog after a process restart.
+Archive jobs process at most 5,000 rows per transaction, with async gzip.
+Large two-hour windows now produce multiple uniquely named files; the IST window,
+frozen-row-set atomicity, download format and Old Search compatibility stay intact.
+
+An older installed updater does not prepare the new state directory. For this
+first update, fetch the new updater before running it (stop if Git reports local
+changes or any command fails):
+
+```bash
+sudo git -C /opt/xoddy-ipdr pull --ff-only origin main &&
+sudo bash /opt/xoddy-ipdr/deploy/install-xoddy-ipdr-update.sh &&
+sudo xoddy-ipdr-update
+```
+
+The new updater prepares `/var/lib/xoddy-ipdr` for the systemd service user before
+restarting. A custom `XODDY_STATE_DIR` must be an absolute **local** path in the
+service's environment. Never use the Windows/SMB archive destination for it.
+If the service uses a systemd write-path sandbox, allow this directory as well.
+Runtime state contains IPDR data: keep its owner-only permissions and do not
+delete it to free disk space. Monitor available disk space and backlog growth.
+This is a bounded local spool, not a throughput guarantee or protection against
+UDP packets lost before receipt, disk failure, or filesystem power-loss.
+
+Checkpoints retain the last known deletion scope/count across process restarts.
+An interrupted deletion is reported as interrupted and is **not automatically
+restarted**. Counts are checkpoints, not proof of the exact remaining row count.
+Older, pre-checkpoint jobs report unknown rather than a false success.
+The browser remembers the monitored NAS within its tab session, including reloads.
+
+Do not update during a healthy active upload, deletion, or Old Search workspace.
+For a crash-looping collector, arrange a maintenance window. Service restart
+creates a UDP collection gap while it is down; NetFlow/IPFIX templates must be
+sent again by exporters after restart. Do not delete pending spool files or
+restart PostgreSQL as a workaround.
+
 ## Publish source changes from Replit
 
 Review and commit the intended changes in Replit's **Git** pane, then use **Push**.
