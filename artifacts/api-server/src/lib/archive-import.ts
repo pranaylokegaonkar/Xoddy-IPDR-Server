@@ -1,11 +1,10 @@
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
 import { consumeArchive, normalizeArchivedFlow } from "./old-search-records";
+import { ARCHIVE_WINDOW_MS, windowStartUtcMs } from "./archive-window";
 
 export const MAX_ARCHIVE_UPLOAD_BYTES = 64 * 1024 * 1024;
 const DEFAULT_LIMITS = { expandedBytes: 512 * 1024 * 1024, records: 1000000 };
-const WINDOW_MS = 2 * 60 * 60 * 1000;
-const IST_MS = 330 * 60000;
 
 export interface ArchiveImportMetadata {
   recordCount: number;
@@ -62,7 +61,7 @@ export async function inspectArchiveUpload(
   onRecords(recordCount);
   return {
     recordCount, originalBytes, nasId,
-    periodStart: new Date(Math.floor((minTime + IST_MS) / WINDOW_MS) * WINDOW_MS - IST_MS),
-    periodEnd: new Date(Math.floor((maxTime + IST_MS) / WINDOW_MS) * WINDOW_MS - IST_MS + WINDOW_MS),
+    periodStart: new Date(windowStartUtcMs(minTime)),
+    periodEnd: new Date(windowStartUtcMs(maxTime) + ARCHIVE_WINDOW_MS),
   };
 }

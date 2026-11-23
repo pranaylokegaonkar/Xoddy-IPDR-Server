@@ -36,10 +36,10 @@ test("inspects real gzip JSON flow arrays and derives sizes, NAS and half-open I
   assert.equal(metadata.originalBytes, Buffer.byteLength(JSON.stringify(records)));
   assert.equal(metadata.nasId, 7);
   assert.equal(metadata.periodStart.toISOString(), "2026-10-28T06:30:00.000Z");
-  assert.equal(metadata.periodEnd.toISOString(), "2026-10-28T08:30:00.000Z");
+  assert.equal(metadata.periodEnd.toISOString(), "2026-10-28T07:30:00.000Z");
   const mixed = await inspectArchiveUpload(encode([flow(), { ...flow(2), nasId: 8, endTime: "2026-10-28T08:30:00Z" }]), signal());
   assert.equal(mixed.nasId, null);
-  assert.equal(mixed.periodEnd.toISOString(), "2026-10-28T10:30:00.000Z");
+  assert.equal(mixed.periodEnd.toISOString(), "2026-10-28T09:30:00.000Z");
 });
 
 test("rejects fake gzip, malformed/corrupt files, invalid records, duplicates, bombs and cancellation", async () => {

@@ -16,7 +16,7 @@ fires, so the job effectively never runs automatically (symptom: manual
 "Compress Now" works, auto-compress never happens). It's also unaligned to the
 fixed IST window boundaries, so even when it does fire it's late.
 
-**How to apply:** poll every ~15 min and gate the actual run behind an indexed
+**How to apply:** poll every minute for the hourly policy, gated behind an indexed
 readiness check (`hasCompressibleBacklog` mirrors `compressBacklog`'s
 earliest-unarchived + window-grace test; backed by
 `flow_records_archived_end_idx`). The check must faithfully match the worker's

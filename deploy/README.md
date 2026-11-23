@@ -1,5 +1,24 @@
 # Replit → GitHub → Ubuntu update
 
+## Hourly archive policy
+
+New automatic archives use fixed IST clock hours, for example 10:00–11:00.
+The scheduler checks once per minute after each hour closes, with no extra
+15-minute grace or 24-hour post-archive wait. Processing a large backlog may
+take longer; the current hour remains in the live flow table.
+
+Each bounded archive part is inserted, its saved database gzip is read back and
+CRC-verified, and **only its exact frozen original IDs** are deleted in the same
+transaction. Failure rolls back both changes. Late arrivals are handled in
+additional parts; they are never included in an earlier deletion predicate.
+Archive files remain available for download and Old Search. The database payload
+is a verified archive copy; Windows-share delivery continues through the existing
+outbox, retaining that database copy until delivery succeeds.
+
+Existing two-hour archive files are not rewritten or deleted. The old,
+conservative cleanup routine remains only for legacy originals left by earlier
+versions; the new hourly path does not depend on it or wait a day.
+
 ## Memory-safety release: first update on an existing Ubuntu server
 
 This release adds a small `collector_receipts` table through the normal schema
@@ -7,7 +26,7 @@ push. It is used to prevent duplicate flow inserts when staged packets replay.
 The collector now stages decoded packets on **local disk**, writes bounded
 multi-packet transactions, and replays the backlog after a process restart.
 Archive jobs process at most 5,000 rows per transaction, with async gzip.
-Large two-hour windows now produce multiple uniquely named files; the IST window,
+Large hourly windows produce multiple uniquely named files; the IST alignment,
 frozen-row-set atomicity, download format and Old Search compatibility stay intact.
 
 An older installed updater does not prepare the new state directory. For this

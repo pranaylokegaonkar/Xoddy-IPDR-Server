@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { ARCHIVE_BATCH_RECORDS, encodeArchiveBatch } from "./archive-batch";
-import { and, eq, lt, lte, gte, isNotNull, inArray } from "drizzle-orm";
+import { ARCHIVE_BATCH_RECORDS } from "./archive-batch";
+import { archiveAndDeleteOriginals } from "./archive-originals";
+import { ARCHIVE_WINDOW_MS, IST_OFFSET_MS, windowStartUtcMs } from "./archive-window";
+import { and, eq, lt, lte, gte, isNotNull } from "drizzle-orm";
 import {
   db,
   flowRecordsTable,
-  flowArchivesTable,
   nasDevicesTable,
   notificationsTable,
 } from "@workspace/db";
@@ -17,30 +18,18 @@ import {
 } from "./archive-storage";
 import { deleteExpiredArchivedFlowRows } from "./flow-retention";
 
-const COMPRESSION_INTERVAL_MS = 1000 * 60 * 15;
+const COMPRESSION_INTERVAL_MS = 1000 * 60;
+const LEGACY_CLEANUP_INTERVAL_MS = 1000 * 60 * 15;
 const COMPRESSION_STARTUP_DELAY_MS = 1000 * 60;
 const NOTIFY_INTERVAL_MS = 1000 * 60 * 15;
 const STALE_WINDOW_MS = 1000 * 60 * 60;
 
-// Archives are bucketed into fixed 2-hour windows aligned to the IST wall clock
-// (00:00–02:00, 02:00–04:00, … IST). Records are grouped by the window their
+// Archives are bucketed into fixed hourly windows aligned to the IST wall clock
+// (00:00–01:00, 01:00–02:00, … IST). Records are grouped by the window their
 // end time falls into; only fully-elapsed windows are archived.
-const ARCHIVE_WINDOW_MS = 1000 * 60 * 60 * 2;
-const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
-// Wait this long after a window closes before archiving it, so flow exports that
-// trail the flow's actual end (NetFlow active/inactive timeouts) have time to
-// land. Avoids prematurely archiving a window and then having to create a second
-// archive for the same window when a late record arrives.
-const ARCHIVE_GRACE_MS = 1000 * 60 * 15;
-
-// Start (in UTC epoch ms) of the IST 2-hour window that the given instant
-// belongs to. Because IST midnight is the alignment origin and 2h divides 24h
-// evenly, every boundary lands on an even IST hour (00:00, 02:00, …, 22:00).
-function windowStartUtcMs(tsMs: number): number {
-  const istMs = tsMs + IST_OFFSET_MS;
-  const flooredIstMs = Math.floor(istMs / ARCHIVE_WINDOW_MS) * ARCHIVE_WINDOW_MS;
-  return flooredIstMs - IST_OFFSET_MS;
-}
+// No post-close grace or post-archive 24h wait for new hourly batches.
+// Late exports are safely archived in additional parts on a subsequent check.
+const ARCHIVE_GRACE_MS = 0;
 
 // IST wall-clock date (YYYY-MM-DD) and time (HHMM) of a window boundary, used to
 // build human-readable per-NAS archive filenames that match the IST windows.
@@ -75,7 +64,7 @@ export interface CompressionResult {
 }
 
 // Compress unarchived flow records into gzipped batches, one per fully-elapsed
-// IST 2-hour window (00:00–02:00, 02:00–04:00, … IST), grouping each record by
+// IST hour (00:00–01:00, 01:00–02:00, … IST), grouping each record by
 // the window its end time falls into. The in-progress window is left untouched
 // until it completes. Returns every archive created (newest window last), or an
 // empty array when there is nothing to compress.
@@ -179,7 +168,7 @@ export function getCompressionStatus(): CompressionStatus {
 
 // Public entry point: serialize compression runs within this process so an
 // impatient double-click on "Compress Now", or an overlap with the scheduled
-// 2h job, can't launch two heavy backlog passes at once (which would duplicate
+// hourly job, can't launch two heavy backlog passes at once (which would duplicate
 // archives and waste DB/CPU). Single service process, so an in-process flag is
 // sufficient.
 export async function runCompression(): Promise<CompressionResult[]> {
@@ -263,7 +252,7 @@ async function compressBacklog(): Promise<CompressionResult[]> {
   // large first-time backlog from (a) loading every unarchived record into
   // memory at once and (b) holding a single long-running transaction — either of
   // which can exhaust memory or exceed a reverse-proxy timeout. Each window's
-  // payload + archived flag are still committed atomically over a frozen row set.
+  // payload + exact original-row deletion commit atomically over a frozen row set.
   for (;;) {
     const [earliest] = await db
       .select({ endTime: flowRecordsTable.endTime })
@@ -300,8 +289,8 @@ async function compressBacklog(): Promise<CompressionResult[]> {
     compressionProgress.currentPeriodEndMs = windowEndMs;
 
     const windowResults = await db.transaction(async (tx) => {
-      // Re-select the window's rows inside the transaction so the payload and the
-      // rows we mark archived always match, even if new eligible rows arrive
+      // Re-select a bounded part inside the transaction so the payload and the
+      // original rows we remove always match, even if new eligible rows arrive
       // concurrently. A late record that lands after this read stays unarchived
       // and produces a second (harmless) archive on a later run — never dropped.
       const windowRows = await tx
@@ -320,7 +309,7 @@ async function compressBacklog(): Promise<CompressionResult[]> {
 
       // One archive file per NAS within this window, so each file carries a
       // single NAS's records under a filename with that NAS's name, IP and the
-      // window's IST date/time. All files + the archived flag still commit in
+      // window's IST date/time. All files + exact source deletions commit in
       // this one transaction over the frozen row set.
       const byNas = new Map<number, typeof windowRows>();
       for (const r of windowRows) {
@@ -330,7 +319,6 @@ async function compressBacklog(): Promise<CompressionResult[]> {
       }
 
       const created: CompressionResult[] = [];
-      const archivedIds: number[] = [];
 
       for (const [nasId, rows] of byNas) {
         const nas = nasMap.get(nasId);
@@ -339,74 +327,24 @@ async function compressBacklog(): Promise<CompressionResult[]> {
         const fileName = archiveFileName(nasName, nasIp, windowStartMs);
         compressionProgress.currentFileName = fileName;
 
-        const { originalBytes, compressed, compressedBytes } = await encodeArchiveBatch(rows);
-
-        const [archive] = await tx
-          .insert(flowArchivesTable)
-          .values({
+        const archive = await archiveAndDeleteOriginals(tx, rows, {
             fileName,
             nasId,
             nasName,
             nasIp,
-            recordCount: rows.length,
-            originalBytes,
-            compressedBytes,
-            payload: compressed.toString("base64"),
             storageKey: isArchiveShareConfigured()
               ? createArchiveStorageKey(fileName)
               : null,
             periodStart,
             periodEnd,
-          })
-          .returning({
-            id: flowArchivesTable.id,
-            fileName: flowArchivesTable.fileName,
-            recordCount: flowArchivesTable.recordCount,
-            originalBytes: flowArchivesTable.originalBytes,
-            compressedBytes: flowArchivesTable.compressedBytes,
-            periodStart: flowArchivesTable.periodStart,
-            periodEnd: flowArchivesTable.periodEnd,
-            createdAt: flowArchivesTable.createdAt,
           });
 
-        for (const r of rows) archivedIds.push(r.id);
-
         logger.info(
-          { fileName, nasId, records: rows.length, compressedBytes },
-          "Compressed flow records",
+          { fileName, nasId, records: rows.length, compressedBytes: archive.compressedBytes },
+          "Verified archive and removed its original flow rows",
         );
 
-        created.push({
-          id: archive!.id,
-          fileName: archive!.fileName,
-          recordCount: archive!.recordCount,
-          originalBytes: archive!.originalBytes,
-          compressedBytes: archive!.compressedBytes,
-          periodStart: archive!.periodStart,
-          periodEnd: archive!.periodEnd,
-          createdAt: archive!.createdAt,
-        } satisfies CompressionResult);
-      }
-
-      // Mark exactly the frozen set we just gzipped. Marking must target the
-      // precise ids we read — NOT a predicate like `archived=0 AND end_time in
-      // window AND id<=maxId`: under READ COMMITTED a late record that obtained
-      // its (lower) serial id before our SELECT but commits between that SELECT
-      // and this UPDATE would match such a predicate and be flagged archived
-      // without ever being written to a payload — silently dropping an IPDR
-      // record. But a single `inArray` over every id overflows Drizzle's SQL
-      // builder (RangeError: Maximum call stack size exceeded) and exceeds
-      // Postgres's 65535-parameter-per-statement limit at production scale
-      // (hundreds of thousands of rows per window). So we mark the exact ids in
-      // bounded chunks, all within this same transaction, so the archive inserts
-      // and every flag update still commit atomically over the frozen set.
-      const MARK_CHUNK = 1000;
-      for (let i = 0; i < archivedIds.length; i += MARK_CHUNK) {
-        const chunk = archivedIds.slice(i, i + MARK_CHUNK);
-        await tx
-          .update(flowRecordsTable)
-          .set({ archived: 1 })
-          .where(inArray(flowRecordsTable.id, chunk));
+        created.push(archive);
       }
 
       return created;
@@ -536,7 +474,6 @@ export function startJobs(): void {
   };
   const runMaintenance = async () => {
     await runCompressionIfDue();
-    await runFlowRetentionCleanup();
     await syncPendingArchivesToShare();
   };
 
@@ -545,13 +482,13 @@ export function startJobs(): void {
   // interval. Delayed a minute so it doesn't compete with boot/collector init.
   setTimeout(() => void runMaintenance(), COMPRESSION_STARTUP_DELAY_MS);
 
-  // Then poll on a short cadence. Windows close every 2h, but we check every
-  // 15 min (the pre-check is a single indexed lookup, a no-op when nothing is
-  // ready) so each window is archived within ~15 min of its grace expiring
-  // ("shortly after", as the UI states). A single 2h timer instead drifts off
-  // the window boundaries and — because it resets on every systemd restart —
-  // can keep getting cut short before it ever fires.
+  // Check every minute so a completed IST hour can be archived promptly.
+  // Late exports create additional parts; never extend a previous deletion
+  // predicate to include records that weren't in its frozen gzip payload.
   setInterval(() => void runMaintenance(), COMPRESSION_INTERVAL_MS);
+  // Compatibility only: old releases left archived originals in the hot table.
+  // New hourly batches delete their exact originals in the archive transaction.
+  setInterval(() => void runFlowRetentionCleanup(), LEGACY_CLEANUP_INTERVAL_MS);
 
   setInterval(() => {
     void checkRecordGeneration().catch((err) =>
@@ -560,6 +497,6 @@ export function startJobs(): void {
   }, NOTIFY_INTERVAL_MS);
 
   logger.info(
-    "Background jobs scheduled (compression check 15m, archive cleanup 15m with 1d retention, notify 15m)",
+    "Background jobs scheduled (hourly IST archives checked every minute, originals removed after verification; legacy cleanup 15m, notify 15m)",
   );
 }

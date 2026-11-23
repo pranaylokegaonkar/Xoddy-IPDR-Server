@@ -66,7 +66,7 @@ export default function Archives() {
   });
 
   // Live compression status. Poll fast while running, slow when idle so we still
-  // notice a scheduled (every-2h) run kicking off without the user clicking.
+  // notice a scheduled hourly run kicking off without the user clicking.
   const { data: status } = useGetCompressionStatus({
     query: {
       queryKey: getGetCompressionStatusQueryKey(),
@@ -170,7 +170,7 @@ export default function Archives() {
     );
   };
 
-  // Live countdown to the next IST 2-hour window boundary (when the current
+  // Live countdown to the next IST hourly window boundary (when the current
   // window closes and becomes eligible to be archived).
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -179,7 +179,7 @@ export default function Archives() {
   }, []);
 
   const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
-  const WINDOW_MS = 2 * 60 * 60 * 1000;
+  const WINDOW_MS = 60 * 60 * 1000;
   const nextBoundaryMs =
     (Math.floor((nowMs + IST_OFFSET_MS) / WINDOW_MS) + 1) * WINDOW_MS - IST_OFFSET_MS;
   const msToNext = Math.max(0, nextBoundaryMs - nowMs);
@@ -235,7 +235,7 @@ export default function Archives() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight font-sans">Data Archives</h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Compressed historical flow records (2-hour IST batches). Current window closes in{" "}
+            Compressed historical flow records (hourly IST batches). Current window closes in{" "}
             <span className="font-mono font-medium text-foreground tabular-nums">{formatCountdown(msToNext)}</span>
             {" "}(archived shortly after).
           </p>
@@ -377,7 +377,7 @@ export default function Archives() {
                         <FileArchive className="size-10 mb-2 opacity-20" />
                         <p>{appliedFilters.startDate || appliedFilters.endDate || appliedFilters.nasId !== "all" ? "No archives match these filters" : "No archives generated yet"}</p>
                         {!appliedFilters.startDate && !appliedFilters.endDate && appliedFilters.nasId === "all" && (
-                          <p className="text-xs mt-1">Archives are automatically created every 2 hours</p>
+                          <p className="text-xs mt-1">Completed hours are archived automatically. Originals are removed only after archive verification.</p>
                         )}
                       </div>
                     </TableCell>

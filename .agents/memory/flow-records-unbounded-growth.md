@@ -3,9 +3,10 @@ name: flow_records unbounded growth & dashboard query cost
 description: Why dashboard/list aggregates over flow_records must be time-scoped + indexed, not all-time.
 ---
 
-Compression marks rows `archived=1` but **never deletes them from `flow_records`** — the full
-archived history stays in the hot table, so on a live NetFlow collector `flow_records` grows without
-bound.
+Older releases left archived originals in the hot table. New hourly archives
+remove their exact originals atomically, but legacy rows and a failed archiving
+backlog can still leave a very large live table. Never assume retention makes
+unbounded dashboard scans cheap.
 
 **Rule:** any dashboard or list aggregate over `flow_records` (`count(*)`, `sum(bytes)`,
 `GROUP BY nas_id/src_ip`, etc.) must be time-scoped to a recent window and backed by an index, or it

@@ -1,10 +1,10 @@
 - [NetFlow collector design](netflow-collector.md) — v9/IPFIX need a runtime template cache; flow times must come from exporter fields, not receipt time.
-- [Flow archive compression](flow-archive-compression.md) — gzip payload + archived-flag must be one transaction over a frozen row-id set, or payload and archived rows drift.
+- [Flow archive atomicity](flow-archive-compression.md) — save and verify the gzip, then delete only frozen original IDs atomically; never repeat a time predicate.
 - [connect-pg-simple session table](connect-pg-simple-session-table.md) — define `user_sessions` in Drizzle + push; never use `createTableIfMissing` (its table.sql is missing in the bundled dist).
 - [Cross-iframe cookie auth](cross-iframe-cookie-auth.md) — cookie-only login fails in the Replit preview iframe (3rd-party cookie blocking); accept the signed session id via Authorization: Bearer too.
 - [Bulk delete on a live-ingest table](bulk-delete-live-table.md) — background bulk deletes over a continuously-written table must snapshot an id cutoff at start, or they never terminate and silently destroy post-start records.
 - [flow_records unbounded growth & dashboard query cost](flow-records-unbounded-growth.md) — compression never deletes rows, so dashboard aggregates must be time-scoped + indexed or they full-scan and 504 in prod.
-- [Archive 2-hour windowing](archive-windowing.md) — archives bucket by fixed IST 2h clock windows (by end_time, half-open, 15-min grace); duplicate late-arrival archives are intentional (never drop IPDR records).
+- [Hourly archive policy](archive-windowing.md) — fixed IST hours; verify archives then remove exact originals without a 24h wait; preserve old archives and late arrivals.
 - [Drizzle inArray at scale](drizzle-inarray-scale.md) — a huge id list to inArray crashes the SQL builder + busts Postgres's 65535 param limit; use a subquery for deletes, chunked exact ids for frozen-set updates.
 - [Orval path+query param collision](orval-path-query-param-collision.md) — never mix a path param and a query param on one OpenAPI op (TS2308 dup export); use a path-only sub-route instead.
 - [Periodic job scheduling on restart-prone hosts](compression-scheduler.md) — one long setInterval resets on every restart and never fires; use a short poll gated by a cheap indexed readiness check + a startup kick.

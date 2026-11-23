@@ -7,6 +7,16 @@ import { DiskSpool } from "./disk-spool";
 import { interruptedDeletion, readDeletionCheckpoint, saveDeletionCheckpoint } from "./deletion-checkpoint";
 import { ARCHIVE_BATCH_RECORDS, encodeArchiveBatch } from "./archive-batch";
 import { gunzipSync } from "node:zlib";
+import { ARCHIVE_WINDOW_MS, windowStartUtcMs } from "./archive-window";
+
+test("hourly IST windows handle exact boundaries and midnight without a grace delay", () => {
+  const window = (iso: string) => new Date(windowStartUtcMs(Date.parse(iso))).toISOString();
+  assert.equal(ARCHIVE_WINDOW_MS, 3600000);
+  assert.equal(window("2026-11-04T05:29:59.999Z"), "2026-11-04T04:30:00.000Z");
+  assert.equal(window("2026-11-04T05:30:00.000Z"), "2026-11-04T05:30:00.000Z");
+  assert.equal(window("2026-11-03T18:30:00.000Z"), "2026-11-03T18:30:00.000Z");
+  assert.equal(window("2026-11-03T18:29:59.999Z"), "2026-11-03T17:30:00.000Z");
+});
 
 test("bounded archive parts retain the JSON gzip format and refuse oversized batches", async () => {
   const rows = [{ id: 1, startTime: new Date("2026-01-01T00:00:00Z") }];
