@@ -11,6 +11,7 @@ import { runtimeStateRoot } from "./runtime-state";
 import { createArchiveStorageKey, isArchiveShareConfigured, isArchiveDurable } from "./archive-storage";
 import { windowStartUtcMs, IST_OFFSET_MS } from "./archive-window";
 import { logger } from "./logger";
+import { DIRECT_ARCHIVE_LIMITS } from "./direct-archive-limits";
 
 type Result = { recordCount: number; originalBytes: number; compressedBytes: number; digest: string };
 type Manifest = { id: string; key: string; sources: PartFile[] };
@@ -31,10 +32,10 @@ export async function withPipelineFiles<T>(work: () => Promise<T>): Promise<T> {
 function compress(manifest: Manifest): Promise<Result> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./direct-archive-worker.mjs", import.meta.url), {
-      workerData: { sources: manifest.sources, destination: localArchivePath(manifest.key) },
+      workerData: { sources: manifest.sources, destination: localArchivePath(manifest.key), limits: DIRECT_ARCHIVE_LIMITS },
       resourceLimits: { maxOldGenerationSizeMb: 128 },
     });
-    const timer = setTimeout(() => { void worker.terminate(); reject(new Error("Direct archive worker exceeded 60 seconds; sources retained")); }, 60000);
+    const timer = setTimeout(() => { void worker.terminate(); reject(new Error("Direct archive worker exceeded 5 minutes; sources retained")); }, DIRECT_ARCHIVE_LIMITS.timeoutMs);
     worker.once("message", ({ result, error }) => {
       clearTimeout(timer);
       if (error) reject(new Error(error)); else resolve(result);
@@ -156,7 +157,7 @@ export async function archiveStagedHours(now = Date.now()) {
       // Limit each poll's work; a busy exporter cannot hold this run forever.
       for (let batch = 0; batch < 200 && Date.now() < deadline; batch++) {
         const sources: PartFile[] = [];
-        let size = 0, records = 0;
+        let size = 0;
         let nasIds: number[] = [];
         try {
           const directories = await opendir(stagingRoot());
@@ -170,10 +171,14 @@ export async function archiveStagedHours(now = Date.now()) {
         for await (const part of stagedParts(nasId, windowStartUtcMs(now))) {
           if (part.periodEnd > windowStartUtcMs(now)) continue;
           if (sources.length && (part.nasId !== sources[0].nasId || part.periodStart !== sources[0].periodStart)) continue;
-          if (part.dataBytes > 8 * 1024 * 1024 || part.recordCount > 5000) throw new Error("Oversized staged part; sources retained");
-          if (size + part.dataBytes > 8 * 1024 * 1024 || records + part.recordCount > 5000) break;
-          sources.push(part); size += part.dataBytes; records += part.recordCount;
-          if (sources.length >= 256) break;
+          if (!Number.isSafeInteger(part.dataBytes) || part.dataBytes < 2 ||
+              part.dataBytes > DIRECT_ARCHIVE_LIMITS.sourceBytes ||
+              !Number.isSafeInteger(part.recordCount) || part.recordCount <= 0) {
+            throw new Error("Invalid or oversized staged source; sources retained");
+          }
+          if (size + part.dataBytes > DIRECT_ARCHIVE_LIMITS.inputBytes) break;
+          sources.push(part); size += part.dataBytes;
+          if (sources.length >= DIRECT_ARCHIVE_LIMITS.sourceFiles) break;
         }
         if (sources.length) break;
         }

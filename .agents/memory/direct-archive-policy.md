@@ -30,3 +30,16 @@ never publish a partial packet, never select frozen failed sources under a new
 batch identity, and never resurrect an archive the user deleted. Keep compression
 and analysis bounded; surface unavailable metrics or analysis limits explicitly.
 Do not downgrade to a SQL-only collector while new staged data/local archives exist.
+
+The user approved a **100 MB uncompressed-input limit per direct archive part**
+and streaming compression, replacing the small part policy after seeing many
+parts for one hour.
+
+**Why:** The user explicitly chose “Implement 100 MB archives” after being told
+that changing bytes alone would leave the record/file-count caps and worker
+memory problem unresolved.
+
+**How to apply:** Treat 100 MB as an upper bound on uncompressed input, not the
+gzip size or a promise of exactly one file per hour. Preserve bounded staging
+reads, backpressure, verified read-back, and exact cleanup. Do not combine or
+rewrite existing archives merely because the part-size policy changes.

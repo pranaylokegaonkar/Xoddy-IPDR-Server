@@ -92,8 +92,9 @@ versions; the new hourly path does not depend on it or wait a day.
 The earlier SQL ingestion release added `collector_receipts`; these receipts
 are still checked when replaying old pending packets, to avoid inserting the
 same accepted data into the new pipeline twice. New decoded packets are staged
-on **local disk**, not inserted into `flow_records`. Archive jobs process at
-most 5,000 records and 8 MiB of staged input per compressed part.
+on **local disk**, not inserted into `flow_records`. Direct archive jobs stream at
+most **100 MB (100,000,000 bytes)** of uncompressed staged input per compressed
+part, rather than retaining the previous 5,000-record / 8 MiB archive cap.
 Large hourly windows produce multiple uniquely named files; the IST alignment,
 frozen-row-set atomicity, download format and Old Search compatibility stay intact.
 
@@ -121,12 +122,20 @@ Keep one API/collector service process per state directory.
 - Each flow is bucketed by exporter **end time**, in fixed IST clock hours.
   The current hour is not archived early. Backlogs and failures may retain originals
   longer than one hour; unverified data is never purged by age.
-- A worker thread performs bounded JSON packing, gzip, read-back CRC and SHA-256
+- A worker thread performs streaming JSON-array assembly, gzip, read-back CRC and SHA-256
   verification away from the UDP/API event loop. One compression worker is active
   at a time, with round-robin NAS selection and bounded work per poll. Large
   NAS/hour windows create multiple uniquely named archive parts, not a huge
   in-memory hourly array. A corrupt source is retained and reported without
   stopping healthy NAS archives.
+- The direct archive limit is **100 MB of uncompressed input**, not 100 MB of gzip.
+  There is no 5,000-record cap. Individual staging reads remain capped at 8 MiB,
+  and a part contains at most 16,384 source files to bound manifest memory.
+  Parts can therefore be smaller than 100 MB; source files are not split merely
+  to fill the remaining bytes. A five-minute worker watchdog retains originals
+  on timeout. Old smaller archives and interrupted manifests remain compatible;
+  existing archives are not automatically combined. The legacy SQL-only
+  compatibility archiver retains its previous smaller batch limits.
 - Routing markers preserve the NAS accepted for a packet across restarts and
   configuration changes. No hourly group is published until all packet groups
   are staged and raw packet removal is durable. Frozen archive manifests and

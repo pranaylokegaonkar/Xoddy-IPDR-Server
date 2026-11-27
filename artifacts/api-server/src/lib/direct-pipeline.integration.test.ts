@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, writeFile, rm, access, rename } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -20,9 +20,10 @@ import { buildText } from "./export";
 import { analyzePipelineTalkers, analysisPool } from "./pipeline-top-talkers";
 import { deletePendingNasFiles } from "./direct-stage-deletion";
 import { prepareArchiveOffload, cleanupArchiveOffloads } from "./archive-local-cleanup";
+import { DIRECT_ARCHIVE_LIMITS } from "./direct-archive-limits";
 
 test("direct pipeline: isolated NAS fixtures, restart recovery, file-backed search and safe cleanup", {
-  skip: process.env.RUN_DB_INTEGRATION !== "1", timeout: 60000,
+  skip: process.env.RUN_DB_INTEGRATION !== "1", timeout: 120000,
 }, async t => {
   await mkdir("generated-artifacts", { recursive: true });
   const root = await mkdtemp(path.resolve("generated-artifacts", "direct-pipeline-"));
@@ -230,14 +231,67 @@ test("direct pipeline: isolated NAS fixtures, restart recovery, file-backed sear
       await archiveStagedHours(now);
       assert.equal((await rowsFor(c.id)).length, 2);
     });
-    await t.test("large inputs produce bounded archive parts rather than one unbounded hourly payload", async () => {
+    await t.test("one streamed archive accepts over 5,000 records and over 256 source files", async () => {
       spool.enqueue({ srcAddress: c.ipAddress, flows: Array.from({ length: 5001 }, () => flow(closed - 100, 1)) });
-      await spool.drain();
+      for (let i = 0; i < 300; i++) spool.enqueue({ srcAddress: c.ipAddress, flows: [flow(closed - 100, 1)] });
+      while (await spool.drain()) { /* Drain all packet batches before closing the hour. */ }
       const result = await archiveStagedHours(now);
       const own = result.filter(row => row.nasId === c.id);
-      assert.equal(own.reduce((sum, row) => sum + row.recordCount, 0), 5001);
-      assert.ok(own.length >= 2);
-      assert.ok(own.every(row => row.recordCount <= 5000));
+      assert.equal(own.length, 1);
+      assert.equal(own[0].recordCount, 5301);
+    });
+    await t.test("100 MB is streamed under the 128 MiB worker heap; excess input becomes another verified part", async () => {
+      // Isolated fixture files only. Padding stays below the archive search's
+      // per-record guard; no giant record or complete 100 MB buffer is built.
+      spool.enqueue({ srcAddress: c.ipAddress, flows: [flow(closed - 100, 1)] });
+      await spool.drain();
+      await finalizeStagedPackets();
+      const template = (await parts(c.id)).find(part => part.periodEnd <= currentHour)!;
+      const [base] = JSON.parse(await readFile(template.file, "utf8"));
+      const { file: _file, meta: _meta, ...info } = template;
+      const originals = [template.file];
+      for (let i = 0; i < 25; i++) {
+        const packetId = randomUUID();
+        const records = Array.from({ length: 100 }, (_, index) => ({
+          ...base, id: `${packetId}:${index}`, padding: "",
+        }));
+        const remaining = 4_000_000 - Buffer.byteLength(JSON.stringify(records));
+        const padding = "x".repeat(Math.floor(remaining / records.length));
+        for (const row of records) row.padding = padding;
+        records[0].padding += "x".repeat(remaining % records.length);
+        const bytes = Buffer.from(JSON.stringify(records));
+        assert.equal(bytes.length, 4_000_000);
+        const file = path.join(path.dirname(template.file), `${packetId}-0.json`);
+        await atomicJson(file, records);
+        await atomicJson(file.slice(0, -5) + ".meta.json", {
+          ...info, packetId, recordCount: records.length,
+          dataBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"),
+        });
+        originals.push(file);
+      }
+      const own: Awaited<ReturnType<typeof archiveStagedHours>> = [];
+      for (let attempt = 0; attempt < 4 && (await parts(c.id)).some(part => part.periodEnd <= currentHour); attempt++) {
+        own.push(...(await archiveStagedHours(now)).filter(row => row.nasId === c.id));
+      }
+      assert.equal(getDirectArchiveStatus().lastError, null);
+      assert.equal(own.length, 2, "100,000,000 input bytes plus one extra source must split");
+      assert.equal(own.reduce((n, row) => n + row.recordCount, 0), 2501);
+      assert.ok(own.some(row => row.originalBytes > 90_000_000), "archive must exceed the old 8 MiB cap");
+      for (const archive of own) {
+        assert.ok(archive.originalBytes <= DIRECT_ARCHIVE_LIMITS.inputBytes);
+        assert.equal(await isArchiveDurable(archive), true);
+        let readCount = 0;
+        await consumeArchive(await openArchiveStream(archive), DIRECT_ARCHIVE_LIMITS.inputBytes,
+          AbortSignal.timeout(30000), async value => {
+            const record = normalizeArchivedFlow(value, c.name);
+            assert.equal(record.nasId, c.id);
+            readCount++;
+          });
+        assert.equal(readCount, archive.recordCount, "Old Search's streaming parser must read every record");
+      }
+      for (const file of originals) await assert.rejects(access(file));
+      assert.equal((await parts(c.id)).filter(part => part.periodEnd <= currentHour).length, 0);
+      assert.equal((await parts(c.id)).filter(part => part.periodEnd > currentHour).length, 1, "current-hour source is preserved");
     });
   } finally {
     if (workspace) await releaseOldSession(owner, workspace).catch(() => {});
