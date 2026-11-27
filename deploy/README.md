@@ -48,6 +48,15 @@ No live-server maintenance is performed by these dashboard changes.
 
 ## Hourly archive policy
 
+Current Day Search and direct live-flow search/export are not available.
+Search Flows opens Old Search; the legacy `/flows` URL also opens Old Search.
+Incoming records remain temporary collector storage until the completed IST
+hour is successfully archived. Verified archive parts and their exact original
+row deletions commit together. Failed or delayed archiving keeps originals for
+safety, even if they become older than one hour; no hard age-only purge is used.
+Removing the live search feature does not manually delete existing data or
+remove archive search/export, NAS management, or Top Talkers.
+
 New automatic archives use fixed IST clock hours, for example 10:00–11:00.
 The scheduler checks once per minute after each hour closes, with no extra
 15-minute grace or 24-hour post-archive wait. Processing a large backlog may

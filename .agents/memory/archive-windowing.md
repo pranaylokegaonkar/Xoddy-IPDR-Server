@@ -11,6 +11,14 @@ original flow records. There is no 24-hour wait for these new batches.
 one-day post-archive wait: “archive every 1 hr, after that delete current flow.”
 Originals must remain if the archive cannot be saved and verified.
 
+The user also confirmed: “yes remove current day search & delete live data after
+archive.” Search should use archives through Old Search, not expose a separate
+Current Day Search feature.
+
+**Why:** The user wants temporary live storage only for preparing verified hourly
+archives, not a second live-search workflow. This is not permission to discard
+unarchived data when processing is delayed or fails.
+
 **How to apply:** Bucket by exporter `end_time`, not receipt time, with half-open
 windows `[start, end)`. The current hour stays live. Late arrivals produce
 additional uniquely named parts; never impose a unique window constraint or

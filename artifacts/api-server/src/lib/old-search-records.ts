@@ -4,7 +4,7 @@ import { createGunzip } from "node:zlib";
 import { setImmediate as yieldToCollector } from "node:timers/promises";
 import StreamJson from "stream-json";
 import StreamArray from "stream-json/streamers/StreamArray.js";
-import type { FlowFilterInput } from "./flow-filters";
+import type { FlowSearch } from "@workspace/api-zod";
 import { protocolName } from "./protocols";
 
 export interface ArchivedFlow {
@@ -89,7 +89,7 @@ export async function consumeArchive(
 
 const istClock = (timestamp: string) =>
   new Date(new Date(timestamp).getTime() + 330 * 60000).toISOString().slice(11, 16);
-export function matchesArchivedFlow(r: ArchivedFlow, f: FlowFilterInput): boolean {
+export function matchesArchivedFlow(r: ArchivedFlow, f: FlowSearch): boolean {
   // Older archives store flowDate in UTC. Calendar filters in Old Search are
   // explicitly IST, so derive the local date without changing the stored field.
   const localDate = f.dateFrom || f.dateTo

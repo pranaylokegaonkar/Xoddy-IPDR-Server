@@ -682,66 +682,6 @@ export const GetAllFlowDeletionStatusResponse = zod.object({
 
 
 /**
- * @summary Search IPDR flow records
- */
-export const SearchFlowsBody = zod.object({
-  "srcIp": zod.string().optional(),
-  "dstIp": zod.string().optional(),
-  "srcNatIp": zod.string().optional(),
-  "dstNatIp": zod.string().optional(),
-  "nasId": zod.number().optional(),
-  "dateFrom": zod.string().optional(),
-  "dateTo": zod.string().optional(),
-  "startTime": zod.string().optional(),
-  "endTime": zod.string().optional(),
-  "page": zod.number().optional(),
-  "pageSize": zod.number().optional()
-})
-
-export const SearchFlowsResponse = zod.object({
-  "records": zod.array(zod.object({
-  "id": zod.number(),
-  "nasId": zod.number(),
-  "nasName": zod.string(),
-  "srcIp": zod.string(),
-  "dstIp": zod.string(),
-  "srcNatIp": zod.string().nullish(),
-  "dstNatIp": zod.string().nullish(),
-  "srcPort": zod.number(),
-  "dstPort": zod.number(),
-  "protocol": zod.number(),
-  "protocolName": zod.string(),
-  "bytes": zod.number(),
-  "packets": zod.number(),
-  "flowVersion": zod.string(),
-  "startTime": zod.coerce.date(),
-  "endTime": zod.coerce.date(),
-  "flowDate": zod.string()
-})),
-  "total": zod.number(),
-  "page": zod.number(),
-  "pageSize": zod.number()
-})
-
-
-/**
- * @summary Export IPDR flow records as text or Excel
- */
-export const ExportFlowsBody = zod.object({
-  "format": zod.enum(['text', 'excel']),
-  "srcIp": zod.string().optional(),
-  "dstIp": zod.string().optional(),
-  "srcNatIp": zod.string().optional(),
-  "dstNatIp": zod.string().optional(),
-  "nasId": zod.number().optional(),
-  "dateFrom": zod.string().optional(),
-  "dateTo": zod.string().optional(),
-  "startTime": zod.string().optional(),
-  "endTime": zod.string().optional()
-})
-
-
-/**
  * @summary List notifications
  */
 export const GetNotificationsResponseItem = zod.object({

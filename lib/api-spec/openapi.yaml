@@ -693,44 +693,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AllFlowDeletionStatus"
-  /flows/search:
-    post:
-      operationId: searchFlows
-      tags: [flows]
-      summary: Search IPDR flow records
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FlowSearch"
-      responses:
-        "200":
-          description: Search results
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FlowSearchResult"
-  /flows/export:
-    post:
-      operationId: exportFlows
-      tags: [flows]
-      summary: Export IPDR flow records as text or Excel
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FlowExport"
-      responses:
-        "200":
-          description: Exported file
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-
   /notifications:
     get:
       operationId: getNotifications

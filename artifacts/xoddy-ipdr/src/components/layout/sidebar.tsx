@@ -51,9 +51,8 @@ export function AppSidebar() {
   const navItems = [
     { title: "Dashboard", href: "/", icon: LayoutDashboard },
     {
-      title: "Search Flows", href: "/flows", icon: Search,
+      title: "Search Flows", href: "/flows/old", icon: Search,
       children: [
-        { title: "Current Day Search", href: "/flows" },
         { title: "Old Search", href: "/flows/old" },
       ],
     },
