@@ -24,3 +24,25 @@ table can retain substantial physical storage and dead index entries: allocated 
 evidence of surviving records. Recommend inspection and ordinary maintenance, not automatic
 VACUUM FULL or TRUNCATE. On a huge production table, plan new indexes using
 `CREATE INDEX CONCURRENTLY` rather than blocking collector inserts through a normal schema push.
+
+An indexed `ORDER BY start_time LIMIT 1` is not guaranteed cheap immediately
+after mass deletion: it can traverse millions of dead entries before proving
+the table is empty. A count-only benchmark or a preflight scan can miss the
+first-request cost.
+
+**Why:** synthetic multi-million-row deletion reproduced a much slower first
+oldest-row probe despite an empty logical table; later warm probes were fast.
+
+**How to apply:** measure the first real dashboard request before any visibility
+probe, then compare retained, unvacuumed-deleted, and ordinarily vacuumed states.
+Keep query deadlines and truthful unavailable responses even for indexed probes.
+
+Separate storage requests do not make relation-size metadata lock-free:
+`pg_total_relation_size` can wait behind an exclusive lock on the live table.
+
+**Why:** the isolated lock-fault benchmark returned bounded flow-metric errors
+and a working NAS summary while storage stayed pending until the lock released.
+
+**How to apply:** distinguish HTTP request isolation from database lock/pool
+isolation; include storage lock waits when evaluating dashboard deadlines and
+collector contention.
