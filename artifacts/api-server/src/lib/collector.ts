@@ -1,12 +1,12 @@
 import dgram from "node:dgram";
 import { eq, inArray, lt } from "drizzle-orm";
-import { db, nasDevicesTable, flowRecordsTable, collectorReceiptsTable } from "@workspace/db";
+import { db, collectorReceiptsTable } from "@workspace/db";
 import path from "node:path";
 import { DiskSpool } from "./disk-spool";
 import { runtimeStateRoot } from "./runtime-state";
 import { access } from "node:fs/promises";
 import { logger } from "./logger";
-import type { InsertFlowRecord } from "@workspace/db";
+import { stageCollectorPackets } from "./direct-stage";
 
 export function collectorPort(): number {
   const raw = process.env.NETFLOW_PORT;
@@ -381,58 +381,6 @@ function parsePacket(msg: Buffer, exporter: string): ParsedFlow[] {
 
 type StagedPacket = { srcAddress: string; flows: ParsedFlow[] };
 
-export async function persistPackets(packets: { id: string; value: StagedPacket }[]) {
-  if (packets.length === 0) return;
-  await db.transaction(async (tx) => {
-    const receipts = await tx.insert(collectorReceiptsTable)
-      .values(packets.map((packet) => ({ id: packet.id })))
-      .onConflictDoNothing().returning({ id: collectorReceiptsTable.id });
-    const fresh = new Set(receipts.map((receipt) => receipt.id));
-    const pending = packets.filter((packet) => fresh.has(packet.id));
-    if (pending.length === 0) return;
-    const sources = [...new Set(pending.map((packet) => packet.value.srcAddress))];
-    const devices = await tx
-      .select()
-      .from(nasDevicesTable)
-      .where(inArray(nasDevicesTable.ipAddress, sources));
-    const byAddress = new Map(devices.filter((nas) => nas.enabled).map((nas) => [nas.ipAddress, nas]));
-    const seen = new Set<number>();
-    let rows: InsertFlowRecord[] = [];
-    for (const packet of pending) {
-      const nas = byAddress.get(packet.value.srcAddress);
-      if (!nas) continue;
-      seen.add(nas.id);
-      for (const f of packet.value.flows) rows.push({
-        nasId: nas.id,
-        srcIp: f.srcIp,
-        dstIp: f.dstIp,
-        srcNatIp: f.srcNatIp,
-        dstNatIp: f.dstNatIp,
-        srcPort: f.srcPort,
-        dstPort: f.dstPort,
-        protocol: f.protocol,
-        bytes: f.bytes,
-        packets: f.packets,
-        flowVersion: f.flowVersion,
-        startTime: new Date(f.startTime),
-        endTime: new Date(f.endTime),
-        flowDate: new Date(f.startTime).toISOString().slice(0, 10),
-      });
-      // Keep statements below PostgreSQL's parameter limit, even for dense exports.
-      while (rows.length >= 1000) {
-        await tx.insert(flowRecordsTable).values(rows.slice(0, 1000));
-        rows = rows.slice(1000);
-      }
-    }
-    if (rows.length) await tx.insert(flowRecordsTable).values(rows);
-    if (seen.size) {
-      await tx.update(nasDevicesTable)
-        .set({ lastSeenAt: new Date() })
-        .where(inArray(nasDevicesTable.id, [...seen]));
-    }
-  });
-}
-
 export function startCollector(): void {
   const socket = dgram.createSocket("udp4");
   // Decode templates at receipt time, then stage decoded data locally. This
@@ -440,12 +388,12 @@ export function startCollector(): void {
   const spool = new DiskSpool<StagedPacket>(
     path.join(runtimeStateRoot(), "collector"),
     async (packetId, packet) => {
-      await persistPackets([{ id: packetId, value: packet }]);
+      await stageCollectorPackets([{ id: packetId, value: packet }]);
     },
     async (packetIds) => {
       await db.delete(collectorReceiptsTable).where(inArray(collectorReceiptsTable.id, packetIds));
     },
-    persistPackets,
+    stageCollectorPackets,
   );
   let lastDrainError = 0;
   const drain = () => void spool.drain().catch((err) => {
@@ -453,7 +401,7 @@ export function startCollector(): void {
     // or flood the log while PostgreSQL is unavailable.
     if (Date.now() - lastDrainError > 10000) {
       lastDrainError = Date.now();
-      logger.error({ err }, "Collector backlog retained on local disk; database writer will retry");
+      logger.error({ err }, "Collector backlog retained on local disk; hourly staging will retry");
     }
   });
   const drainTimer = setInterval(drain, 100);

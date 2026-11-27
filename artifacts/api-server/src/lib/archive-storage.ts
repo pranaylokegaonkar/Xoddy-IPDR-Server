@@ -7,10 +7,13 @@ import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db, flowArchivesTable } from "@workspace/db";
 import { logger } from "./logger";
 import { recordArchiveLog } from "./archive-log";
+import { streamLocalArchive, localArchivePath } from "./local-archive-files";
+import { withArchiveDeletionLocks, ArchiveLockedError } from "./archive-locks";
+import { prepareArchiveOffload, cleanupArchiveOffloads } from "./archive-local-cleanup";
 
 const LINUX_CIFS_FILESYSTEM_MAGIC = 0xff534d42;
 const SHARE_SYNC_BATCH_SIZE = 25;
@@ -88,11 +91,30 @@ export async function deleteArchiveFromShare(storageKey: string): Promise<void> 
   await rm(archivePath(await archiveRoot(), storageKey), { force: true });
 }
 
+export type ArchiveSource = {
+  payload: string | null; storageKey: string | null; localStorageKey?: string | null;
+};
+export async function openArchiveStream(archive: ArchiveSource): Promise<Readable> {
+  if (archive.payload !== null) return Readable.from([Buffer.from(archive.payload, "base64")]);
+  if (archive.localStorageKey) {
+    try {
+      await stat(localArchivePath(archive.localStorageKey));
+      return streamLocalArchive(archive.localStorageKey);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !archive.storageKey) throw error;
+      logger.warn({ localStorageKey: archive.localStorageKey }, "Local archive missing; trying its Windows backup");
+    }
+  }
+  if (archive.storageKey) return streamArchiveFromShare(archive.storageKey);
+  throw new Error("Archive content is unavailable");
+}
+
 export async function isArchiveDurable(
   archive: {
     payload: string | null;
     storageKey: string | null;
     compressedBytes: number;
+    localStorageKey?: string | null;
   },
 ): Promise<boolean> {
   try {
@@ -108,8 +130,10 @@ export async function isArchiveDurable(
       }
       source = Readable.from([bytes]);
     } else {
-      if (!archive.storageKey) return false;
-      const filePath = archivePath(await archiveRoot(), archive.storageKey);
+      if (!archive.storageKey && !archive.localStorageKey) return false;
+      const filePath = archive.localStorageKey
+        ? localArchivePath(archive.localStorageKey)
+        : archivePath(await archiveRoot(), archive.storageKey!);
       const file = await stat(filePath);
       if (!file.isFile() || file.size !== archive.compressedBytes) return false;
       source = createReadStream(filePath);
@@ -142,18 +166,20 @@ export async function syncPendingArchivesToShare(): Promise<number> {
   shareSyncRunning = true;
 
   try {
+    await cleanupArchiveOffloads(isArchiveDurable);
     const pending = await db
       .select({
         id: flowArchivesTable.id,
         fileName: flowArchivesTable.fileName,
         storageKey: flowArchivesTable.storageKey,
-        payload: flowArchivesTable.payload,
+        hasPayload: sql<boolean>`${flowArchivesTable.payload} IS NOT NULL`,
+        localStorageKey: flowArchivesTable.localStorageKey,
       })
       .from(flowArchivesTable)
       .where(
         and(
           isNotNull(flowArchivesTable.storageKey),
-          isNotNull(flowArchivesTable.payload),
+          or(isNotNull(flowArchivesTable.payload), and(isNotNull(flowArchivesTable.localStorageKey), isNull(flowArchivesTable.shareSyncedAt))),
         ),
       )
       .orderBy(asc(flowArchivesTable.id))
@@ -169,7 +195,7 @@ export async function syncPendingArchivesToShare(): Promise<number> {
       await recordArchiveLog(
         "error",
         "archive.storage.unavailable",
-        "Windows archive share is unavailable; new archives remain safely stored in the database",
+        "Windows archive share is unavailable; local files and legacy database archive copies are retained",
         detail,
       );
       logger.error({ err: error }, "Archive share unavailable");
@@ -178,12 +204,17 @@ export async function syncPendingArchivesToShare(): Promise<number> {
 
     let uploaded = 0;
     for (const archive of pending) {
-      if (!archive.storageKey || !archive.payload) continue;
+      if (!archive.storageKey || (!archive.hasPayload && !archive.localStorageKey)) continue;
       const destination = archivePath(root, archive.storageKey);
       const temporary = `${destination}.${randomUUID()}.tmp`;
-      const bytes = Buffer.from(archive.payload, "base64");
-
       try {
+        const copied = await withArchiveDeletionLocks([archive.id], async tx => {
+        // Re-read only this archive under its deletion lock; never recreate a
+        // share file for a row that the user deleted after the pending scan.
+        const [fresh] = await tx.select().from(flowArchivesTable).where(eq(flowArchivesTable.id, archive.id));
+        if (!fresh || (!fresh.payload && fresh.shareSyncedAt)) return false;
+        const bytes = fresh.payload ? Buffer.from(fresh.payload, "base64")
+          : await readFile(localArchivePath(fresh.localStorageKey!));
         await writeFile(temporary, bytes, { flag: "wx" });
         try {
           await rename(temporary, destination);
@@ -208,15 +239,20 @@ export async function syncPendingArchivesToShare(): Promise<number> {
           }
         }
 
-        await db
+        if (!(await readFile(destination)).equals(bytes)) throw new Error("Windows archive read-back differs from its source");
+        if (fresh.localStorageKey) await prepareArchiveOffload(fresh.id, fresh.localStorageKey);
+        await tx
           .update(flowArchivesTable)
-          .set({ payload: null })
+          .set({ payload: null, localStorageKey: null, shareSyncedAt: new Date() })
           .where(
             and(
               eq(flowArchivesTable.id, archive.id),
-              isNotNull(flowArchivesTable.payload),
             ),
           );
+        return true;
+        });
+        if (!copied) continue;
+        await cleanupArchiveOffloads(isArchiveDurable);
         uploaded += 1;
         await recordArchiveLog(
           "info",
@@ -224,16 +260,17 @@ export async function syncPendingArchivesToShare(): Promise<number> {
           `Saved "${archive.fileName}" to the Windows archive share`,
         );
       } catch (error) {
+        if (error instanceof ArchiveLockedError) continue;
         await rm(temporary, { force: true }).catch(() => undefined);
         const detail = error instanceof Error ? error.message : String(error);
         logger.warn(
           { err: error, archiveId: archive.id, fileName: archive.fileName },
-          "Archive share write failed; database payload retained for retry",
+          "Archive share write failed; local/database copy retained for retry",
         );
         await recordArchiveLog(
           "warning",
           "archive.storage.write_failed",
-          `Could not save "${archive.fileName}" to the Windows share; database copy retained for retry`,
+          `Could not save "${archive.fileName}" to the Windows share; local/database copy retained for retry`,
           detail,
         );
       }

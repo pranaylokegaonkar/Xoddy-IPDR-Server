@@ -70,6 +70,8 @@ export * from './notificationType';
 export * from './oldSearchRelease';
 export * from './oldSearchSession';
 export * from './oldSearchSessionState';
+export * from './pipelineNasCount';
+export * from './pipelineStats';
 export * from './resourceUsage';
 export * from './systemResources';
 export * from './systemResourcesCpu';

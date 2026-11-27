@@ -20,6 +20,7 @@ import {
   type NasFlowDeletionScope,
 } from "../lib/nas-flow-deletion";
 import type { Request, Response } from "express";
+import { getPipelineMetrics } from "../lib/pipeline-metrics";
 
 const router: IRouter = Router();
 
@@ -28,15 +29,10 @@ async function flowCountsByNas(
 ): Promise<Map<number, number>> {
   const map = new Map<number, number>();
   if (nasIds.length === 0) return map;
-  const rows = await db
-    .select({
-      nasId: flowRecordsTable.nasId,
-      count: sql<number>`cast(count(*) as int)`,
-    })
-    .from(flowRecordsTable)
-    .where(inArray(flowRecordsTable.nasId, nasIds))
-    .groupBy(flowRecordsTable.nasId);
-  for (const r of rows) map.set(r.nasId, r.count);
+  const staging = await getPipelineMetrics();
+  for (const nas of staging.nasCounts) {
+    if (nasIds.includes(nas.nasId)) map.set(nas.nasId, nas.count);
+  }
   return map;
 }
 

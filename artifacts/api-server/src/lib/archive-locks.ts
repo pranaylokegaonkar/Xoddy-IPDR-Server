@@ -7,7 +7,7 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export class ArchiveLockedError extends Error {
   constructor() {
-    super("A selected archive is protected by an Old Search workspace. Release that workspace before deleting it.");
+    super("A selected archive is protected by an Old Search workspace or archive maintenance. Release the workspace or wait for maintenance before deleting it.");
   }
 }
 

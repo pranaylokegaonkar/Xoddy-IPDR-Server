@@ -15,9 +15,21 @@ import { CpuUsageSampler } from "../lib/cpu-usage";
 import { ipNetworkLookup, parseNetworkIps } from "../lib/ip-network";
 import { getDashboardFlowMetrics } from "../lib/dashboard-flows";
 import { GetDashboardFlowsResponse, GetDashboardSummaryResponse, GetDashboardStorageResponse } from "@workspace/api-zod";
+import { GetPipelineStatsResponse } from "@workspace/api-zod";
+import { getPipelineMetrics } from "../lib/pipeline-metrics";
+import { analyzePipelineTalkers } from "../lib/pipeline-top-talkers";
 
 const router: IRouter = Router();
 const cpuSampler = new CpuUsageSampler();
+
+router.get("/dashboard/pipeline", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  try { res.json(GetPipelineStatsResponse.parse(await getPipelineMetrics())); }
+  catch (error) {
+    req.log.warn({ err: error }, "Pipeline metrics unavailable");
+    res.status(503).json({ error: "Staging statistics are initializing or unavailable. Retry shortly." });
+  }
+});
 
 router.get("/dashboard/storage", async (_req, res) => {
   // Only archive metadata is scanned. PostgreSQL relation sizing uses filesystem
@@ -43,17 +55,15 @@ router.get("/dashboard/flows", async (req, res): Promise<void> => {
   }
 });
 
-router.get("/dashboard/top-talkers", async (_req, res) => {
-  const rows = await db.select({
-    ip: flowRecordsTable.srcIp,
-    count: sql<number>`cast(count(*) as int)`,
-    bytes: sql<number>`coalesce(sum(${flowRecordsTable.bytes}), 0)`,
-  }).from(flowRecordsTable)
-    .where(sql`${flowRecordsTable.startTime} >= now() - interval '24 hours'`)
-    .groupBy(flowRecordsTable.srcIp)
-    .orderBy(desc(sql`sum(${flowRecordsTable.bytes})`)).limit(10);
+router.get("/dashboard/top-talkers", async (req, res): Promise<void> => {
   res.setHeader("Cache-Control", "no-store");
-  res.json(rows.map((row) => ({ ...row, bytes: Number(row.bytes), ...ipNetworkLookup.get(row.ip) })));
+  try {
+    const rows = await analyzePipelineTalkers();
+    res.json(rows.map((row) => ({ ...row, ...ipNetworkLookup.get(row.ip) })));
+  } catch (error) {
+    req.log.warn({ err: error }, "On-demand archive/staging analysis unavailable");
+    res.status(503).json({ error: error instanceof Error ? error.message : "Traffic analysis unavailable. No partial results returned." });
+  }
 });
 
 router.get("/dashboard/ip-networks", (req, res) => {

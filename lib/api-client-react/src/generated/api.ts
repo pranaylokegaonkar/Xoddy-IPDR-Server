@@ -64,6 +64,7 @@ import type {
   Notification,
   OldSearchRelease,
   OldSearchSession,
+  PipelineStats,
   SystemResources,
   SystemUser,
   TopTalker,
@@ -696,6 +697,83 @@ export function useGetDashboardSummary<TData = Awaited<ReturnType<typeof getDash
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetDashboardSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetPipelineStatsUrl = () => {
+
+
+
+
+  return `/api/dashboard/pipeline`
+}
+
+/**
+ * @summary Pending per-NAS hourly staging and collector queue statistics
+ */
+export const getPipelineStats = async ( options?: RequestInit): Promise<PipelineStats> => {
+
+  return customFetch<PipelineStats>(getGetPipelineStatsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPipelineStatsQueryKey = () => {
+    return [
+    `/api/dashboard/pipeline`
+    ] as const;
+    }
+
+
+export const getGetPipelineStatsQueryOptions = <TData = Awaited<ReturnType<typeof getPipelineStats>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPipelineStats>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPipelineStatsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPipelineStats>>> = ({ signal }) => getPipelineStats({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPipelineStats>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPipelineStatsQueryResult = NonNullable<Awaited<ReturnType<typeof getPipelineStats>>>
+export type GetPipelineStatsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Pending per-NAS hourly staging and collector queue statistics
+ */
+
+export function useGetPipelineStats<TData = Awaited<ReturnType<typeof getPipelineStats>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPipelineStats>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPipelineStatsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

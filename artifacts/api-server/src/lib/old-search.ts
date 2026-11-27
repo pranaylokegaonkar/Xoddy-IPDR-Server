@@ -11,7 +11,7 @@ import { db, pool, flowArchivesTable, nasDevicesTable } from "@workspace/db";
 import type { ArchiveRangeInput, ArchiveWorkspaceInput, OldSearchSession, FlowSearch } from "@workspace/api-zod";
 import { ARCHIVE_LOCK_NAMESPACE } from "./archive-locks";
 import { consumeArchive, normalizeArchivedFlow, matchesArchivedFlow, type ArchivedFlow } from "./old-search-records";
-import { streamArchiveFromShare } from "./archive-storage";
+import { openArchiveStream } from "./archive-storage";
 import { serializeArchive } from "./serializers";
 import { logger } from "./logger";
 
@@ -188,7 +188,7 @@ export async function prepareOldSession(owner: number, input: ArchiveWorkspaceIn
     // Begin after the HTTP handler has returned its accepted response.
     s.preparing = yieldToCollector().then(async () => {
       const file = await open(path.join(s.directory, "records.ndjson"), "wx", 0o600);
-      const seen = new Set<number>();
+      const seen = new Set<string | number>();
       const sourceRecords = rows.reduce((n, r) => n + r.recordCount, 0);
       const from = s.status.startAt.getTime(), to = s.status.endAt.getTime();
       let batch = "", batchBytes = 0;
@@ -202,11 +202,10 @@ export async function prepareOldSession(owner: number, input: ArchiveWorkspaceIn
           s.abort.signal.throwIfAborted();
           const [payload] = await db.select({
             payload: flowArchivesTable.payload, storageKey: flowArchivesTable.storageKey,
+            localStorageKey: flowArchivesTable.localStorageKey,
           }).from(flowArchivesTable).where(eq(flowArchivesTable.id, archive.id));
           if (!payload) throw new Error("A selected archive became unavailable.");
-          const source = payload.payload !== null
-            ? Readable.from([Buffer.from(payload.payload, "base64")])
-            : payload.storageKey ? await streamArchiveFromShare(payload.storageKey) : null;
+          const source = await openArchiveStream(payload);
           if (!source) throw new Error("Archive content is unavailable.");
           let scannedArchive = 0;
           await consumeArchive(source, WORKSPACE_BYTES, s.abort.signal, async (value) => {

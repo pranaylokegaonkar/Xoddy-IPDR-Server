@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { protocolName } from "./protocols";
 
 export interface ExportRow {
-  id: number;
+  id: number | string;
   nasName: string;
   srcIp: string;
   dstIp: string;

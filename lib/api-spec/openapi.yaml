@@ -153,6 +153,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DashboardSummary"
+  /dashboard/pipeline:
+    get:
+      operationId: getPipelineStats
+      tags: [Dashboard]
+      summary: Pending per-NAS hourly staging and collector queue statistics
+      responses:
+        "200":
+          description: Cached staging metrics, refreshed in the background
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PipelineStats" }
+        "503":
+          description: Staging metrics are initializing, stale or unavailable
   /dashboard/flows:
     get:
       operationId: getDashboardFlows
@@ -1155,6 +1168,27 @@ components:
         inactiveNas: { type: integer }
         unreadNotifications: { type: integer }
         collectorPort: { type: integer }
+    PipelineNasCount:
+      type: object
+      required: [nasId, count]
+      properties:
+        nasId: { type: integer }
+        count: { type: number, minimum: 0 }
+    PipelineStats:
+      type: object
+      required: [stagedFlows, stagedBytes, queuedPackets, queuedPacketBytes, oldestStagedAt, updatedAt, nasCounts, archiveRunning, archiveError]
+      properties:
+        stagedFlows: { type: number, minimum: 0 }
+        stagedBytes: { type: number, minimum: 0 }
+        queuedPackets: { type: number, minimum: 0 }
+        queuedPacketBytes: { type: number, minimum: 0 }
+        oldestStagedAt: { type: ["string", "null"], format: date-time }
+        updatedAt: { type: string, format: date-time }
+        archiveRunning: { type: boolean }
+        archiveError: { type: ["string", "null"] }
+        nasCounts:
+          type: array
+          items: { $ref: "#/components/schemas/PipelineNasCount" }
     DashboardFlows:
       type: object
       required: [flows24h, oldestFlowAt, windowStart, windowEnd]
@@ -1366,7 +1400,9 @@ components:
         enabled: { type: boolean }
         status: { type: string, enum: [active, inactive, never] }
         lastSeenAt: { type: ["string", "null"], format: date-time }
-        flowCount: { type: integer }
+        flowCount:
+          type: integer
+          description: Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals.
         createdAt: { type: string, format: date-time }
     NasInput:
       type: object
@@ -1425,7 +1461,10 @@ components:
         - endTime
         - flowDate
       properties:
-        id: { type: integer }
+        id:
+          oneOf:
+            - { type: integer }
+            - { type: string, description: "Stable packet UUID and record offset for direct archives." }
         nasId: { type: integer }
         nasName: { type: string }
         srcIp: { type: string }

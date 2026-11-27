@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { ReclaimFlowSpace } from "@/components/dashboard/reclaim-flow-space";
+import { useGetPipelineStats, getGetPipelineStatsQueryKey } from "@workspace/api-client-react";
 
 const flowDateFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata",
@@ -30,6 +31,10 @@ export default function Dashboard() {
     queryKey: getGetDashboardFlowsQueryKey(), refetchInterval: 60000, retry: false,
   } });
   const flows = flowQuery.isError ? undefined : flowQuery.data;
+  const pipelineQuery = useGetPipelineStats({ query: {
+    queryKey: getGetPipelineStatsQueryKey(), refetchInterval: 5000, retry: false,
+  } });
+  const pipelineStats = pipelineQuery.isError ? undefined : pipelineQuery.data;
   const { data: resources, isLoading: isLoadingResources, isError: isResourcesError } = useGetSystemResources({ query: { queryKey: getGetSystemResourcesQueryKey(), refetchInterval: 10000 } });
   const cpu = isResourcesError ? null : resources?.cpu;
   const storageQuery = useGetDashboardStorage({
@@ -171,24 +176,26 @@ export default function Dashboard() {
         {/* Top metrics row */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <MetricCard 
-            title="Total Flows (24h)" 
-            value={flowQuery.isLoading ? null : flows ? formatNumber(flows.flows24h) : "Unavailable"}
+            title="Pending New Flows"
+            value={pipelineQuery.isLoading ? null : pipelineStats ? formatNumber(pipelineStats.stagedFlows) : "Unavailable"}
             icon={Activity} 
-            description={flowQuery.isError ? (
-              <button className="text-destructive underline" onClick={() => void flowQuery.refetch()}>
-                Statistics timed out or unavailable · Retry
+            description={pipelineQuery.isError ? (
+              <button className="text-destructive underline" onClick={() => void pipelineQuery.refetch()}>
+                Staging statistics unavailable · Retry
               </button>
-            ) : flows ? "Rolling last 24 hours · updated every minute" : "Reading flow statistics…"}
+            ) : pipelineStats?.archiveError ? <span className="text-destructive">Archive error · originals retained. See Archives for details.</span>
+              : pipelineStats ? <span>Per-NAS hourly staging · {pipelineStats.queuedPackets.toLocaleString()} packets awaiting routing</span> : "Reading staging statistics…"}
             action={
               <div className="ml-2" aria-live="polite">
-                <p className="text-xs text-muted-foreground">Oldest flow record</p>
+                <p className="text-xs text-muted-foreground">Oldest pending new flow</p>
                 <p className="mt-1 text-sm font-semibold tabular-nums">
-                  {flowQuery.isLoading ? "Loading…"
-                    : !flows ? "Unable to load"
-                      : flows.oldestFlowAt
-                        ? `${flowDateFormatter.format(new Date(flows.oldestFlowAt))} IST`
-                        : "No flow data"}
+                  {pipelineQuery.isLoading ? "Loading…"
+                    : !pipelineStats ? "Unable to load"
+                      : pipelineStats.oldestStagedAt
+                        ? `${flowDateFormatter.format(new Date(pipelineStats.oldestStagedAt))} IST`
+                        : "No pending staged flows"}
                 </p>
+                <p className="mt-1 text-xs text-muted-foreground">Legacy DB flows (24h): {flows ? formatNumber(flows.flows24h) : "Unavailable"}</p>
               </div>
             }
           />
@@ -234,8 +241,10 @@ export default function Dashboard() {
           <MetricCard
             title="Total Current Data Size"
             icon={Database}
-            value={storageQuery.isLoading ? null : storage ? formatBytes(storage.currentBytes) : "Unavailable"}
-            description={<span title="Allocated PostgreSQL flow storage includes indexes and reusable space, not just remaining records.">Live flow database · includes indexes and reusable space</span>}
+            value={storageQuery.isLoading || pipelineQuery.isLoading ? null : storage && pipelineStats
+              ? formatBytes(storage.currentBytes + pipelineStats.stagedBytes + pipelineStats.queuedPacketBytes) : "Unavailable"}
+            description={<span>Temporary staging + packet queue + legacy DB allocation{storage && pipelineStats &&
+              <span className="mt-1 block">Files: {formatBytes(pipelineStats.stagedBytes + pipelineStats.queuedPacketBytes)} · DB: {formatBytes(storage.currentBytes)}</span>}</span>}
             action={<ReclaimFlowSpace />}
           />
         </div>

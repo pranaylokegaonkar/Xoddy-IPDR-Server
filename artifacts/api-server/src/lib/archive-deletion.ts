@@ -3,6 +3,7 @@ import { db, flowArchivesTable } from "@workspace/db";
 import { ArchiveDeletionJob } from "./archive-deletion-job";
 import { deleteArchiveFromShare } from "./archive-storage";
 import { logger } from "./logger";
+import { deleteLocalArchive } from "./local-archive-files";
 import { withArchiveDeletionLocks } from "./archive-locks";
 
 export const archiveDeletion = new ArchiveDeletionJob({
@@ -14,6 +15,7 @@ export const archiveDeletion = new ArchiveDeletionJob({
       id: flowArchivesTable.id,
       fileName: flowArchivesTable.fileName,
       storageKey: flowArchivesTable.storageKey,
+      localStorageKey: flowArchivesTable.localStorageKey,
     }).from(flowArchivesTable).where(eq(flowArchivesTable.id, id));
     if (!found) return null;
     setFileName(found.fileName);
@@ -22,6 +24,10 @@ export const archiveDeletion = new ArchiveDeletionJob({
     return deleted.length ? found : null;
     });
     if (!row) return "missing";
+    if (row.localStorageKey) {
+      try { await deleteLocalArchive(row.localStorageKey); }
+      catch (error) { logger.error({ err: error, archiveId: id }, "Local archive cleanup failed"); return "cleanup-failed"; }
+    }
     if (row.storageKey) {
       try { await deleteArchiveFromShare(row.storageKey); }
       catch (error) {

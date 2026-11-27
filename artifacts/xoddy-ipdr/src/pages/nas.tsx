@@ -122,10 +122,6 @@ export default function NasList() {
   };
 
   const openFlowDelete = (nas: { id: number; name: string; flowCount: number }) => {
-    if (nas.flowCount === 0) {
-      toast({ title: "Nothing to delete", description: "This NAS has no flow records." });
-      return;
-    }
     setFlowDeleteScope("unarchived");
     setFlowDeleteNas({ id: nas.id, name: nas.name });
   };
@@ -163,7 +159,7 @@ export default function NasList() {
       <div className="flex items-center justify-between px-8 pt-8 pb-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight font-sans">NAS Devices</h1>
-          <p className="text-muted-foreground text-sm mt-1">Manage routers sending NetFlow/IPFIX data.</p>
+          <p className="text-muted-foreground text-sm mt-1">Manage routers sending NetFlow/IPFIX data. Staged counts show pending new flows, not archives or legacy database originals.</p>
         </div>
         <Button onClick={() => { setSelectedNasId(null); setIsFormOpen(true); }}>
           <Plus className="size-4 mr-2" /> Add NAS
@@ -237,7 +233,7 @@ export default function NasList() {
                   <TableHead className="font-mono text-xs">IP Address</TableHead>
                   <TableHead className="font-mono text-xs">Version</TableHead>
                   <TableHead className="font-mono text-xs">Last Seen</TableHead>
-                  <TableHead className="font-mono text-xs">Flows</TableHead>
+                  <TableHead className="font-mono text-xs">Staged Flows</TableHead>
                   <TableHead className="font-mono text-xs text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -311,6 +307,7 @@ export default function NasList() {
             <DialogTitle>Delete flow data</DialogTitle>
             <DialogDescription>
               Choose what to remove for <span className="font-medium text-foreground">{flowDeleteNas?.name}</span>. This runs in the background and cannot be undone.
+              {" "}Ready staged files and the chosen legacy database records are removed; archive files, queued packets and new arrivals are kept.
             </DialogDescription>
           </DialogHeader>
           <RadioGroup value={flowDeleteScope} onValueChange={(v) => setFlowDeleteScope(v as "unarchived" | "all")} className="gap-3 py-2">

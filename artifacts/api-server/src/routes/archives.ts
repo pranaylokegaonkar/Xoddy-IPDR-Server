@@ -6,7 +6,9 @@ import { serializeArchive } from "../lib/serializers";
 import { runCompression, getCompressionStatus } from "../lib/jobs";
 import { recordAudit } from "../lib/audit";
 import { recordArchiveLog } from "../lib/archive-log";
-import { deleteArchiveFromShare, readArchiveFromShare } from "../lib/archive-storage";
+import { deleteArchiveFromShare, openArchiveStream } from "../lib/archive-storage";
+import { deleteLocalArchive } from "../lib/local-archive-files";
+import { pipeline } from "node:stream/promises";
 import { archiveDeletion } from "../lib/archive-deletion";
 import { withArchiveDeletionLocks, ArchiveLockedError } from "../lib/archive-locks";
 
@@ -258,15 +260,13 @@ router.get("/archives/:id/download", async (req, res): Promise<void> => {
     .select()
     .from(flowArchivesTable)
     .where(eq(flowArchivesTable.id, id));
-  if (!row || (!row.payload && !row.storageKey)) {
+  if (!row || (!row.payload && !row.storageKey && !row.localStorageKey)) {
     res.status(404).json({ error: "Archive not found" });
     return;
   }
-  let buf: Buffer;
+  let source;
   try {
-    buf = row.payload
-      ? Buffer.from(row.payload, "base64")
-      : await readArchiveFromShare(row.storageKey!);
+    source = await openArchiveStream(row);
   } catch (error) {
     req.log.error({ err: error, archiveId: row.id }, "Archive file unavailable");
     res.status(503).json({ error: "Archive storage is unavailable" });
@@ -274,9 +274,9 @@ router.get("/archives/:id/download", async (req, res): Promise<void> => {
   }
   res.setHeader("Content-Type", "application/gzip");
   res.attachment(row.fileName);
-  res.setHeader("Content-Length", String(buf.length));
+  res.setHeader("Content-Length", String(row.compressedBytes));
   await recordAudit(req, "archive.download", `Downloaded archive "${row.fileName}"`);
-  res.send(buf);
+  await pipeline(source, res);
 });
 
 router.delete("/archives/:id", async (req, res): Promise<void> => {
@@ -295,7 +295,8 @@ router.delete("/archives/:id", async (req, res): Promise<void> => {
     const [deleted] = await tx
     .delete(flowArchivesTable)
     .where(eq(flowArchivesTable.id, id))
-    .returning({ id: flowArchivesTable.id, storageKey: flowArchivesTable.storageKey, fileName: flowArchivesTable.fileName });
+    .returning({ id: flowArchivesTable.id, storageKey: flowArchivesTable.storageKey,
+      localStorageKey: flowArchivesTable.localStorageKey, fileName: flowArchivesTable.fileName });
     return deleted;
   });
   } catch (err) {
@@ -305,6 +306,10 @@ router.delete("/archives/:id", async (req, res): Promise<void> => {
   if (!row) {
     res.status(404).json({ error: "Archive not found" });
     return;
+  }
+  if (row.localStorageKey) {
+    try { await deleteLocalArchive(row.localStorageKey); }
+    catch (error) { req.log.error({ err: error, archiveId: id }, "Archive entry deleted but local file cleanup failed"); }
   }
   if (row.storageKey) {
     try {

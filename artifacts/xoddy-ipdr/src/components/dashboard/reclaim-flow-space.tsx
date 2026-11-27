@@ -77,7 +77,8 @@ export function ReclaimFlowSpace() {
               This releases unused database storage only if the flow table is empty.
               The server locks and checks it before cleanup. If records remain or the table is busy,
               cleanup is refused. No flow records, archives, NAS settings, or users will be deleted.
-              Collector writes may briefly wait. A small amount of table/index storage may remain.
+              Hourly staging and queued packets are not deleted. Legacy database writes may briefly wait.
+              A small amount of table/index storage may remain.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

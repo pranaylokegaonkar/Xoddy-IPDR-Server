@@ -7,7 +7,7 @@
  */
 
 export interface FlowRecord {
-  id: number;
+  id: number | string;
   nasId: number;
   nasName: string;
   srcIp: string;

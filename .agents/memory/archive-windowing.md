@@ -20,12 +20,15 @@ archives, not a second live-search workflow. This is not permission to discard
 unarchived data when processing is delayed or fails.
 
 **How to apply:** Bucket by exporter `end_time`, not receipt time, with half-open
-windows `[start, end)`. The current hour stays live. Late arrivals produce
+windows `[start, end)`. The current hour stays staged locally. Late arrivals produce
 additional uniquely named parts; never impose a unique window constraint or
 delete by a repeated time predicate. Keep archive creation and exact-ID deletion
-atomic, bounded in memory, and recoverable on transaction failure.
+atomic for legacy SQL originals. New local originals require verified files and
+an idempotent metadata receipt before exact source cleanup. Keep both bounded in
+memory and recoverable on failure.
 
 Existing two-hour archives must remain searchable and must not be rewritten
 merely to adopt the new schedule. Legacy originals left by older versions use
 their conservative compatibility cleanup, separate from new hourly transactions.
-Windows-share delivery keeps the verified database copy until delivery succeeds.
+Windows-share delivery keeps the verified local or legacy database copy until
+delivery succeeds.

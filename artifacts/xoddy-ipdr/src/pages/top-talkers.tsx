@@ -52,7 +52,7 @@ export default function TopTalkers() {
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Top Talkers</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Highest bandwidth source IPs in the last 24 hours. Calculated only on request.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Highest bandwidth source IPs in the last 24 hours, from hourly staging, archives and remaining legacy records. Calculated only on request; uploaded backups are excluded.</p>
         </div>
         <Button disabled={query.isFetching} onClick={() => { setRequested(true); void query.refetch(); }}>
           {query.isFetching && <Loader2 className="mr-2 size-4 animate-spin" />}
@@ -70,7 +70,7 @@ export default function TopTalkers() {
           ) : query.isFetching ? (
             <p className="p-10 text-center text-sm text-muted-foreground">Analyzing traffic totals…</p>
           ) : query.isError ? (
-            <p role="alert" className="p-8 text-center text-sm text-destructive">Unable to analyze Top Talkers. Click Analyze Today's Data to try again.</p>
+            <p role="alert" className="p-8 text-center text-sm text-destructive">{(query.error as { data?: { error?: string } })?.data?.error ?? "Unable to analyze Top Talkers. Click Analyze Today's Data to try again."}</p>
           ) : display.talkers.length === 0 ? (
             <p className="p-10 text-center text-sm text-muted-foreground">No talker data available in the last 24 hours.</p>
           ) : (

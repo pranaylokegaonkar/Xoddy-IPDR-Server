@@ -12,9 +12,13 @@ RAM available, interrupting deletions and erasing in-memory progress. UDP sender
 cannot be backpressured like an HTTP upload; slow database writes must not make
 the receive-side JS backlog grow without limit.
 
-**How to apply:** Preserve the transactional replay receipt with the flow inserts;
-only remove a staged item after commit, then remove its receipt. Do not substitute
+**How to apply:** Honor old SQL replay receipts when upgrading a pending packet.
+New collection uses the user-approved per-NAS local staging path: preserve accepted
+NAS identity across routing retries, publish all packet groups only after routing
+completes, and preserve exact archive receipts through source cleanup. Do not substitute
 an in-memory overload queue or silently discard work. A disk spool does not protect
 against pre-receipt UDP loss, disk exhaustion or power failure; capacity testing
 and local-disk monitoring remain necessary. Treat interrupted destructive jobs
-as uncertain, never completed, and do not automatically repeat them.
+as uncertain, never completed, and do not automatically repeat them. Idempotent
+archive recovery with a verified copy and an exact receipt is distinct from
+blindly restarting a bulk deletion.

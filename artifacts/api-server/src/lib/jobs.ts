@@ -17,6 +17,8 @@ import {
   syncPendingArchivesToShare,
 } from "./archive-storage";
 import { deleteExpiredArchivedFlowRows } from "./flow-retention";
+import { archiveStagedHours, getDirectArchiveStatus } from "./direct-archive";
+import { startPipelineMetrics, refreshPipelineMetrics } from "./pipeline-metrics";
 
 const COMPRESSION_INTERVAL_MS = 1000 * 60;
 const LEGACY_CLEANUP_INTERVAL_MS = 1000 * 60 * 15;
@@ -122,6 +124,9 @@ export interface CompressionStatus {
 // Snapshot the current progress, computing elapsed/percent/ETA on read.
 export function getCompressionStatus(): CompressionStatus {
   const p = compressionProgress;
+  const direct = getDirectArchiveStatus();
+  if (direct.running || (!p.running && direct.lastError) ||
+      (!p.running && direct.completedCount > 0 && p.completedCount === 0)) return direct;
   const now = Date.now();
 
   let progressPercent: number | null = null;
@@ -197,7 +202,9 @@ export async function runCompression(): Promise<CompressionResult[]> {
   compressionProgress.currentPeriodEndMs = null;
   compressionProgress.lastError = null;
   try {
-    const results = await compressBacklog();
+    const directResults = await archiveStagedHours();
+    await refreshPipelineMetrics();
+    const results = [...directResults, ...await compressBacklog()];
     await syncPendingArchivesToShare();
     if (results.length > 0) {
       await recordArchiveLog(
@@ -441,6 +448,17 @@ async function hasCompressibleBacklog(): Promise<boolean> {
 }
 
 export function startJobs(): void {
+  startPipelineMetrics();
+  // Direct staging does not need a database aggregate to discover closed hours.
+  // A short poll recovers closed windows even on frequently restarted hosts.
+  const runDirect = () => void archiveStagedHours().then(async results => {
+    if (results.length) await recordArchiveLog("info", "compression.direct.complete", `Processed ${results.length} direct archive part(s); verified source cleanup completed`);
+    await refreshPipelineMetrics();
+  }).catch(err => {
+    logger.error({ err }, "Direct archive maintenance failed; inspect archive status before retrying. Sources are removed only after verified registration.");
+  });
+  setTimeout(runDirect, 5000).unref();
+  setInterval(runDirect, 5000).unref();
   const runCompressionIfDue = async () => {
     try {
       if (await hasCompressibleBacklog()) await runCompression();

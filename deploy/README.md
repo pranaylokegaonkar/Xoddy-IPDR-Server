@@ -63,20 +63,21 @@ No live-server maintenance is performed by these dashboard changes.
 Current Day Search and direct live-flow search/export are not available.
 Search Flows opens Old Search; the legacy `/flows` URL also opens Old Search.
 Incoming records remain temporary collector storage until the completed IST
-hour is successfully archived. Verified archive parts and their exact original
-row deletions commit together. Failed or delayed archiving keeps originals for
+hour is successfully archived. Verified archive parts are registered before
+their exact staged sources are removed. Legacy SQL originals still use one
+archive-and-delete transaction. Failed or delayed archiving keeps originals for
 safety, even if they become older than one hour; no hard age-only purge is used.
 Removing the live search feature does not manually delete existing data or
 remove archive search/export, NAS management, or Top Talkers.
 
 New automatic archives use fixed IST clock hours, for example 10:00–11:00.
-The scheduler checks once per minute after each hour closes, with no extra
+The direct-file scheduler checks every five seconds after each hour closes, with no extra
 15-minute grace or 24-hour post-archive wait. Processing a large backlog may
-take longer; the current hour remains in the live flow table.
+take longer; the current hour remains in local hourly staging.
 
-Each bounded archive part is inserted, its saved database gzip is read back and
-CRC-verified, and **only its exact frozen original IDs** are deleted in the same
-transaction. Failure rolls back both changes. Late arrivals are handled in
+For legacy SQL originals, each bounded archive part is inserted, its saved database
+gzip is read back and CRC-verified, and **only its exact frozen original IDs**
+are deleted in the same transaction. Late arrivals are handled in
 additional parts; they are never included in an earlier deletion predicate.
 Archive files remain available for download and Old Search. The database payload
 is a verified archive copy; Windows-share delivery continues through the existing
@@ -88,13 +89,85 @@ versions; the new hourly path does not depend on it or wait a day.
 
 ## Memory-safety release: first update on an existing Ubuntu server
 
-This release adds a small `collector_receipts` table through the normal schema
-push. It is used to prevent duplicate flow inserts when staged packets replay.
-The collector now stages decoded packets on **local disk**, writes bounded
-multi-packet transactions, and replays the backlog after a process restart.
-Archive jobs process at most 5,000 rows per transaction, with async gzip.
+The earlier SQL ingestion release added `collector_receipts`; these receipts
+are still checked when replaying old pending packets, to avoid inserting the
+same accepted data into the new pipeline twice. New decoded packets are staged
+on **local disk**, not inserted into `flow_records`. Archive jobs process at
+most 5,000 records and 8 MiB of staged input per compressed part.
 Large hourly windows produce multiple uniquely named files; the IST alignment,
 frozen-row-set atomicity, download format and Old Search compatibility stay intact.
+
+## Per-NAS hourly folders and direct archives
+
+New collection now follows this path:
+
+```text
+MikroTik → existing UDP collector port → decoded packet spool
+  → staging/nas-ID/YYYY-MM-DD/HH-00_IST/
+  → bounded gzip worker → verified local archive + PostgreSQL metadata/receipt
+  → exact temporary source removal and empty hour-folder removal
+  → optional verified Windows-share delivery and journaled local archive offload
+```
+
+All runtime paths are beneath `XODDY_STATE_DIR` (default
+`/var/lib/xoddy-ipdr` in production). This must be a service-writable **local**
+filesystem, not an SMB destination. The updater creates the private subdirectories.
+Keep one API/collector service process per state directory.
+
+- There is no new per-router port requirement. The existing source-IP NAS matching,
+  NetFlow/IPFIX templates, and MikroTik export target continue unchanged.
+  Routers behind one shared source/NAT IP still require distinct exporter identities;
+  this release does not add per-port NAS identification.
+- Each flow is bucketed by exporter **end time**, in fixed IST clock hours.
+  The current hour is not archived early. Backlogs and failures may retain originals
+  longer than one hour; unverified data is never purged by age.
+- A worker thread performs bounded JSON packing, gzip, read-back CRC and SHA-256
+  verification away from the UDP/API event loop. One compression worker is active
+  at a time, with round-robin NAS selection and bounded work per poll. Large
+  NAS/hour windows create multiple uniquely named archive parts, not a huge
+  in-memory hourly array. A corrupt source is retained and reported without
+  stopping healthy NAS archives.
+- Routing markers preserve the NAS accepted for a packet across restarts and
+  configuration changes. No hourly group is published until all packet groups
+  are staged and raw packet removal is durable. Frozen archive manifests and
+  transactional receipts recover uncertain registration/source-cleanup outcomes
+  without re-archiving already committed parts or resurrecting a user-deleted archive.
+- PostgreSQL holds archive metadata and short-lived archive receipts for new
+  collection, not millions of new live-flow rows or new compressed payloads.
+  Existing SQL originals, old database-backed archives, share-only archives,
+  uploads and Old Search remain compatible; there is no automatic historical migration.
+- New flow IDs are stable `packet-UUID:record-offset` strings. Numeric IDs in
+  existing archives remain supported. External JSON/export consumers must accept both.
+- Local `.json.gz` files remain the archive copy when no Windows share is
+  configured. When configured, delivery verifies the share copy before changing
+  metadata and removing the local compressed copy. A cleanup journal survives a
+  restart during offload. Missing/unavailable storage is an error, not an empty result.
+- Dashboard **Pending New Flows** and NAS **Staged Flows** are background-refreshed
+  staging counts; unrouted packets are shown separately. Legacy database 24-hour
+  counts remain separately labeled. **Total Current Data Size** is staged/queued
+  file bytes plus allocated legacy flow-table storage; **Total Archive Data Size**
+  counts registered compressed archives once. Empty-table reclamation still affects
+  only the empty legacy SQL table, not staged records or queued packets.
+- Explicit NAS flow deletion freezes the old staged directory, keeps archives
+  and queued/new packets, and then handles the selected legacy SQL scope. It
+  refuses unsafe overlapping routing/archive recovery. Interrupted destructive
+  deletions remain uncertain and are not automatically restarted; frozen files
+  in `pending-deletions` are retained for investigation, not silently discarded.
+- On-demand Top Talkers reads archives, ready staging and unarchived legacy rows
+  using one SQL snapshot. Imported backups are excluded to avoid counting copies
+  as new traffic. Analysis is bounded to 20 seconds, 100,000 source IPs, 10,000
+  archives and 256 MiB compressed / 2 GiB expanded archive data. It returns an
+  explicit error rather than partial or false-zero totals if those limits are
+  exceeded. It is not a continuous full-dataset analytics job.
+
+Before upgrading, finish active deletions/uploads/Old Search workspaces and back
+up the database plus the entire state directory together. Do not downgrade to an
+older SQL-only collector while new staging or local archives exist. Deployment
+still requires an explicit Git push and running `sudo xoddy-ipdr-update` on Ubuntu.
+No MikroTik reconfiguration is needed for NAS devices with distinct source IPs.
+This design bounds processing memory, not disk usage or UDP loss; monitor queue
+age, archive errors and free space, and load-test the real exporter rates before
+assuming a throughput improvement.
 
 An older installed updater does not prepare the new state directory. For this
 first update, fetch the new updater before running it (stop if Git reports local

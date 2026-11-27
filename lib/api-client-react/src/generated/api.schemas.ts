@@ -137,6 +137,30 @@ export interface DashboardSummary {
   collectorPort: number;
 }
 
+export interface PipelineNasCount {
+  nasId: number;
+  /** @minimum 0 */
+  count: number;
+}
+
+export interface PipelineStats {
+  /** @minimum 0 */
+  stagedFlows: number;
+  /** @minimum 0 */
+  stagedBytes: number;
+  /** @minimum 0 */
+  queuedPackets: number;
+  /** @minimum 0 */
+  queuedPacketBytes: number;
+  /** @nullable */
+  oldestStagedAt: string | null;
+  updatedAt: string;
+  archiveRunning: boolean;
+  /** @nullable */
+  archiveError: string | null;
+  nasCounts: PipelineNasCount[];
+}
+
 export interface DashboardFlows {
   /** @minimum 0 */
   flows24h: number;
@@ -425,6 +449,7 @@ export interface Nas {
   status: NasStatus;
   /** @nullable */
   lastSeenAt?: string | null;
+  /** Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals. */
   flowCount: number;
   createdAt: string;
 }
@@ -486,7 +511,7 @@ export interface NasConfig {
 }
 
 export interface FlowRecord {
-  id: number;
+  id: number | string;
   nasId: number;
   nasName: string;
   srcIp: string;

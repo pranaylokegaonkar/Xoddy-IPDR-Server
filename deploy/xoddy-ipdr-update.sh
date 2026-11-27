@@ -119,6 +119,9 @@ if [[ "$state_dir" != /* ]]; then
   exit 1
 fi
 install -d -o "$service_user" -g "$service_group" -m 0700 "$state_dir"
+for directory in collector staging routing archives direct-manifests archive-offloads pending-deletions; do
+  install -d -o "$service_user" -g "$service_group" -m 0700 "$state_dir/$directory"
+done
 runuser -u "$service_user" -- test -w "$state_dir"
 # Keep the installed command current for subsequent releases.
 install -o root -g root -m 0755 "$APP_DIR/deploy/xoddy-ipdr-update.sh" /usr/local/sbin/xoddy-ipdr-update

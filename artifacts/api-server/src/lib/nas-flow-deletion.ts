@@ -2,6 +2,8 @@ import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import { db, flowRecordsTable } from "@workspace/db";
 import { logger } from "./logger";
 import { saveDeletionCheckpoint, readDeletionCheckpoint, interruptedDeletion } from "./deletion-checkpoint";
+import { deletePendingNasFiles } from "./direct-stage-deletion";
+import { refreshPipelineMetrics } from "./pipeline-metrics";
 
 // Deleting a NAS's unarchived flow records can mean removing millions of rows
 // (one device showed ~5.8M). A synchronous DELETE would outlast the reverse-proxy
@@ -20,6 +22,7 @@ interface NasDeletionState {
   totalCount: number;
   deletedCount: number;
   lastError: string | null;
+  pendingDirectory?: string;
 }
 
 // Keyed by nasId so independent NAS deletions can run/poll concurrently. A
@@ -84,6 +87,15 @@ export async function startNasFlowDeletion(
 
 async function runDeletion(state: NasDeletionState): Promise<void> {
   try {
+    const stagedDeleted = await deletePendingNasFiles(state.nasId, async (directory, count) => {
+      state.pendingDirectory = directory;
+      state.totalCount = count;
+      await saveDeletionCheckpoint(state.nasId, state);
+    });
+    state.deletedCount = stagedDeleted;
+    state.totalCount = stagedDeleted;
+    await saveDeletionCheckpoint(state.nasId, state);
+    await refreshPipelineMetrics();
     // The set of rows in scope. For "all" we delete every record for the NAS
     // (archived + unarchived); for "unarchived" we keep already-compressed rows.
     // Deleting archived rows is safe: compression stores a durable gzip copy in
@@ -99,8 +111,9 @@ async function runDeletion(state: NasDeletionState): Promise<void> {
       return and(...conds);
     };
 
-    // Snapshot the work at start by capturing the highest in-scope id for this
-    // NAS. We only ever delete `id <= cutoffId`. This is essential for an IPDR
+    // Snapshot a GLOBAL high-water ID via the primary key, rather than a slow
+    // per-NAS sort/heap scan. The NAS predicate remains on every count/delete.
+    // We only ever delete `id <= cutoffId`. This is essential for an IPDR
     // collector: records keep arriving during the delete, and without a cutoff the
     // loop would keep picking up post-start arrivals — never terminating AND
     // silently destroying live records we were never asked to delete. `id` is a
@@ -109,12 +122,10 @@ async function runDeletion(state: NasDeletionState): Promise<void> {
     const [maxRow] = await db
       .select({ id: flowRecordsTable.id })
       .from(flowRecordsTable)
-      .where(scopeConds())
       .orderBy(desc(flowRecordsTable.id))
       .limit(1);
     const cutoffId = maxRow?.id ?? null;
     if (cutoffId == null) {
-      state.totalCount = 0;
       return;
     }
 
@@ -122,7 +133,7 @@ async function runDeletion(state: NasDeletionState): Promise<void> {
       .select({ count: sql<number>`cast(count(*) as int)` })
       .from(flowRecordsTable)
       .where(scopeConds(lte(flowRecordsTable.id, cutoffId)));
-    state.totalCount = countRow?.count ?? 0;
+    state.totalCount = stagedDeleted + (countRow?.count ?? 0);
     await saveDeletionCheckpoint(state.nasId, state);
 
     // Delete in bounded batches until none remain. Bounds memory and

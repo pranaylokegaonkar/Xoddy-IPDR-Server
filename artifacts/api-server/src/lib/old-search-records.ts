@@ -8,7 +8,7 @@ import type { FlowSearch } from "@workspace/api-zod";
 import { protocolName } from "./protocols";
 
 export interface ArchivedFlow {
-  id: number; nasId: number; nasName: string;
+  id: number | string; nasId: number; nasName: string;
   srcIp: string; dstIp: string; srcNatIp: string | null; dstNatIp: string | null;
   srcPort: number; dstPort: number; protocol: number; protocolName: string;
   bytes: number; packets: number; flowVersion: string;
@@ -18,7 +18,11 @@ export interface ArchivedFlow {
 export function normalizeArchivedFlow(value: unknown, nasName: string): ArchivedFlow {
   if (!value || typeof value !== "object") throw new Error("Archive contains an invalid flow record.");
   const r = value as Record<string, unknown>;
-  for (const key of ["id", "nasId", "srcPort", "dstPort", "protocol", "bytes", "packets"]) {
+  if (!(typeof r.id === "number" && Number.isSafeInteger(r.id) && r.id >= 0) &&
+      !(typeof r.id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:\d{1,6}$/.test(r.id))) {
+    throw new Error("Archive contains an invalid id.");
+  }
+  for (const key of ["nasId", "srcPort", "dstPort", "protocol", "bytes", "packets"]) {
     if (typeof r[key] !== "number" || !Number.isSafeInteger(r[key]) || (r[key] as number) < 0)
       throw new Error(`Archive contains an invalid ${key}.`);
   }
@@ -32,7 +36,7 @@ export function normalizeArchivedFlow(value: unknown, nasName: string): Archived
     if (r[key] != null && typeof r[key] !== "string") throw new Error("Invalid NAT address.");
   }
   return {
-    id: r.id as number, nasId: r.nasId as number, nasName,
+    id: r.id as number | string, nasId: r.nasId as number, nasName,
     srcIp: r.srcIp as string, dstIp: r.dstIp as string,
     srcNatIp: r.srcNatIp as string ?? null, dstNatIp: r.dstNatIp as string ?? null,
     srcPort: r.srcPort as number, dstPort: r.dstPort as number,

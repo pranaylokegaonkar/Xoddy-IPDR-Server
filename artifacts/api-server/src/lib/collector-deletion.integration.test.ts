@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
+import { rm, mkdir, mkdtemp } from "node:fs/promises";
 import path from "node:path";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db, pool, nasDevicesTable, flowRecordsTable, collectorReceiptsTable } from "@workspace/db";
-import { persistPackets } from "./collector";
+import { stageCollectorPackets } from "./direct-stage";
 import { startNasFlowDeletion, getNasFlowDeletionStatus } from "./nas-flow-deletion";
 import { runtimeStateRoot } from "./runtime-state";
 
@@ -14,6 +14,10 @@ test("real DB: replay protection and Everything deletes only the test NAS's orig
   timeout: 30000,
 }, async () => {
   const ids = [randomUUID(), randomUUID()];
+  await mkdir("generated-artifacts", { recursive: true });
+  const root = await mkdtemp(path.resolve("generated-artifacts", "legacy-deletion-"));
+  const previousRoot = process.env.XODDY_STATE_DIR;
+  process.env.XODDY_STATE_DIR = root;
   let nasId: number | undefined;
   try {
     const [nas] = await db.insert(nasDevicesTable).values({
@@ -31,8 +35,14 @@ test("real DB: replay protection and Everything deletes only the test NAS's orig
       }],
     } });
     const packets = ids.map(makePacket);
-    await persistPackets(packets);
-    await persistPackets(packets);
+    // Simulate a previous release's committed insert/receipt, with its raw
+    // packet still pending after a crash. New routing must not duplicate it.
+    await db.insert(flowRecordsTable).values(packets.map(packet => ({
+      ...packet.value.flows[0], nasId: nasId!, flowDate: new Date().toISOString().slice(0, 10),
+    })));
+    await db.insert(collectorReceiptsTable).values(ids.map(id => ({ id })));
+    await stageCollectorPackets(packets);
+    await stageCollectorPackets(packets);
     const count = async () => (await db.select({ c: sql<number>`count(*)::int` })
       .from(flowRecordsTable).where(eq(flowRecordsTable.nasId, nasId!)))[0]!.c;
     assert.equal(await count(), 2, "replay must not duplicate original rows");
@@ -62,6 +72,8 @@ test("real DB: replay protection and Everything deletes only the test NAS's orig
       await rm(path.join(runtimeStateRoot(), "nas-deletions", `${nasId}.json`), { force: true });
     }
     await db.delete(collectorReceiptsTable).where(inArray(collectorReceiptsTable.id, ids));
+    await rm(root, { recursive: true, force: true });
+    if (previousRoot === undefined) delete process.env.XODDY_STATE_DIR; else process.env.XODDY_STATE_DIR = previousRoot;
     await pool.end();
   }
 });

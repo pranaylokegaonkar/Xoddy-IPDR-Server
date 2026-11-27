@@ -126,7 +126,7 @@ export const SearchOldSearchSessionBody = zod.object({
 
 export const SearchOldSearchSessionResponse = zod.object({
   "records": zod.array(zod.object({
-  "id": zod.number(),
+  "id": zod.union([zod.number(),zod.string().describe('Stable packet UUID and record offset for direct archives.')]),
   "nasId": zod.number(),
   "nasName": zod.string(),
   "srcIp": zod.string(),
@@ -190,6 +190,37 @@ export const GetDashboardSummaryResponse = zod.object({
   "inactiveNas": zod.number(),
   "unreadNotifications": zod.number(),
   "collectorPort": zod.number()
+})
+
+
+/**
+ * @summary Pending per-NAS hourly staging and collector queue statistics
+ */
+export const getPipelineStatsResponseStagedFlowsMin = 0;
+
+export const getPipelineStatsResponseStagedBytesMin = 0;
+
+export const getPipelineStatsResponseQueuedPacketsMin = 0;
+
+export const getPipelineStatsResponseQueuedPacketBytesMin = 0;
+
+export const getPipelineStatsResponseNasCountsItemCountMin = 0;
+
+
+
+export const GetPipelineStatsResponse = zod.object({
+  "stagedFlows": zod.number().min(getPipelineStatsResponseStagedFlowsMin),
+  "stagedBytes": zod.number().min(getPipelineStatsResponseStagedBytesMin),
+  "queuedPackets": zod.number().min(getPipelineStatsResponseQueuedPacketsMin),
+  "queuedPacketBytes": zod.number().min(getPipelineStatsResponseQueuedPacketBytesMin),
+  "oldestStagedAt": zod.coerce.date().nullable(),
+  "updatedAt": zod.coerce.date(),
+  "archiveRunning": zod.boolean(),
+  "archiveError": zod.string().nullable(),
+  "nasCounts": zod.array(zod.object({
+  "nasId": zod.number(),
+  "count": zod.number().min(getPipelineStatsResponseNasCountsItemCountMin)
+}))
 })
 
 
@@ -515,7 +546,7 @@ export const GetNasListResponseItem = zod.object({
   "enabled": zod.boolean(),
   "status": zod.enum(['active', 'inactive', 'never']),
   "lastSeenAt": zod.coerce.date().nullish(),
-  "flowCount": zod.number(),
+  "flowCount": zod.number().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals.'),
   "createdAt": zod.coerce.date()
 })
 export const GetNasListResponse = zod.array(GetNasListResponseItem)
@@ -555,7 +586,7 @@ export const GetNasResponse = zod.object({
   "enabled": zod.boolean(),
   "status": zod.enum(['active', 'inactive', 'never']),
   "lastSeenAt": zod.coerce.date().nullish(),
-  "flowCount": zod.number(),
+  "flowCount": zod.number().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals.'),
   "createdAt": zod.coerce.date()
 })
 
@@ -590,7 +621,7 @@ export const UpdateNasResponse = zod.object({
   "enabled": zod.boolean(),
   "status": zod.enum(['active', 'inactive', 'never']),
   "lastSeenAt": zod.coerce.date().nullish(),
-  "flowCount": zod.number(),
+  "flowCount": zod.number().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals.'),
   "createdAt": zod.coerce.date()
 })
 
@@ -624,7 +655,7 @@ export const SetNasStatusResponse = zod.object({
   "enabled": zod.boolean(),
   "status": zod.enum(['active', 'inactive', 'never']),
   "lastSeenAt": zod.coerce.date().nullish(),
-  "flowCount": zod.number(),
+  "flowCount": zod.number().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals.'),
   "createdAt": zod.coerce.date()
 })
 

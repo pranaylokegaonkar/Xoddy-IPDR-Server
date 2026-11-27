@@ -34,12 +34,12 @@ export async function inspectArchiveUpload(
   }
   let recordCount = 0, minTime = Infinity, maxTime = -Infinity;
   let nasId: number | null = null;
-  const ids = new Set<number>();
+  const ids = new Set<number | string>();
   const originalBytes = await consumeArchive(Readable.from([bytes]), limits.expandedBytes, signal, async (value) => {
     const row = normalizeArchivedFlow(value, "");
     const day = Date.parse(`${row.flowDate}T00:00:00Z`);
     if (++recordCount > limits.records) throw new Error(`Archive exceeds the ${limits.records.toLocaleString("en-US")}-record limit.`);
-    if (row.id < 1 || row.nasId < 1 || row.nasId > 2147483647 ||
+    if ((typeof row.id === "number" && row.id < 1) || row.nasId < 1 || row.nasId > 2147483647 ||
         row.srcPort > 65535 || row.dstPort > 65535 || row.protocol > 255 ||
         !isIP(row.srcIp) || !isIP(row.dstIp) ||
         (row.srcNatIp && !isIP(row.srcNatIp)) || (row.dstNatIp && !isIP(row.dstNatIp)) ||
