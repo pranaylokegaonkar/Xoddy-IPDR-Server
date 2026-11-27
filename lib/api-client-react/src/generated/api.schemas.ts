@@ -195,6 +195,26 @@ export interface DashboardStorage {
   currentBytes: number;
 }
 
+export type EmptyFlowStorageInputConfirmation = typeof EmptyFlowStorageInputConfirmation[keyof typeof EmptyFlowStorageInputConfirmation];
+
+
+export const EmptyFlowStorageInputConfirmation = {
+  RECLAIM_EMPTY_FLOW_TABLE: 'RECLAIM_EMPTY_FLOW_TABLE',
+} as const;
+
+export interface EmptyFlowStorageInput {
+  confirmation: EmptyFlowStorageInputConfirmation;
+}
+
+export interface EmptyFlowStorageResult {
+  /** @minimum 0 */
+  beforeBytes: number;
+  /** @minimum 0 */
+  afterBytes: number;
+  /** @minimum 0 */
+  reclaimedBytes: number;
+}
+
 export interface ResourceUsage {
   total: number;
   used: number;

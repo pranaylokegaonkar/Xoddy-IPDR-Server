@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { ReclaimFlowSpace } from "@/components/dashboard/reclaim-flow-space";
 
 const flowDateFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata",
@@ -234,7 +235,8 @@ export default function Dashboard() {
             title="Total Current Data Size"
             icon={Database}
             value={storageQuery.isLoading ? null : storage ? formatBytes(storage.currentBytes) : "Unavailable"}
-            description={<span title="Allocated PostgreSQL flow storage includes indexes and reusable space. Deleted records may free space for reuse without shrinking this number. Archived originals remain included until cleanup.">Live flow database · includes indexes and reusable space</span>}
+            description={<span title="Allocated PostgreSQL flow storage includes indexes and reusable space, not just remaining records.">Live flow database · includes indexes and reusable space</span>}
+            action={<ReclaimFlowSpace />}
           />
         </div>
 

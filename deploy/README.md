@@ -2,6 +2,18 @@
 
 ## Dashboard performance and post-deletion maintenance
 
+Administrators can use **Total Current Data Size → Reclaim Empty Table Space**.
+The button requires confirmation and calls an admin-only endpoint. It takes an
+immediate exclusive lock, checks for any records, and only truncates the already
+empty table inside that transaction. If live rows or active table users exist,
+cleanup is refused. The operation keeps the serial sequence, uses no CASCADE,
+preserves archives/settings/users, and does not discard queued collector files.
+Incoming inserts may briefly wait; operations have a five-second statement
+deadline and a two-second connection-acquisition deadline. No automatic retry or
+scheduled cleanup is enabled. An uncertain response requires checking the
+refreshed storage figure before retrying. Physical allocation can remain above
+zero due to table/index structures.
+
 The dashboard summary reads NAS devices and unread alerts only. Rolling 24-hour
 flow statistics and the oldest retained flow have their own request. They use the
 existing `flow_records_start_idx`, a separate two-connection read-only pool,

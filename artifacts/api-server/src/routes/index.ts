@@ -12,6 +12,7 @@ import archivesRouter from "./archives";
 import archiveLogsRouter from "./archive-logs";
 import oldSearchRouter from "./old-search";
 import archiveUploadRouter from "./archive-upload";
+import storageMaintenanceRouter from "./storage-maintenance";
 
 const router: IRouter = Router();
 
@@ -25,6 +26,7 @@ router.use(archiveUploadRouter);
 router.use(sessionRouter);
 router.use(auditRouter);
 router.use(dashboardRouter);
+router.use(storageMaintenanceRouter);
 router.use(usersRouter);
 router.use(nasRouter);
 router.use(flowsRouter);

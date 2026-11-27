@@ -16,3 +16,4 @@
 - [Historical archive search](historical-archive-search.md) — Old Search uses isolated temporary copies; never restore archived records into the live flow table merely to search them.
 - [Archive uploads](archive-uploads.md) — .json.gz imports reuse archive storage but never qualify live rows for retention deletion; verify raw binary request bytes.
 - [Collector backpressure](collector-backpressure.md) — local disk staging bounds pending DB work; transactional receipts prevent duplicate replay after a crash.
+- [Empty flow storage cleanup](empty-flow-space-policy.md) — user approved manual empty-table reclamation only; preserve live records, archives and monotonic IDs.

@@ -41,6 +41,8 @@ import type {
   DeleteArchivesInput,
   DeleteResult,
   DeletionStarted,
+  EmptyFlowStorageInput,
+  EmptyFlowStorageResult,
   Error,
   FlowArchive,
   FlowSearch,
@@ -1020,6 +1022,78 @@ export function useGetDashboardStorage<TData = Awaited<ReturnType<typeof getDash
 
 
 
+
+export const getReclaimEmptyFlowStorageUrl = () => {
+
+
+
+
+  return `/api/dashboard/storage/reclaim`
+}
+
+/**
+ * Locks and checks the table in one transaction. Refuses non-empty or busy tables, preserves identity and archives, and never runs automatically.
+ * @summary Administrator-only reclamation of an empty flow table
+ */
+export const reclaimEmptyFlowStorage = async (emptyFlowStorageInput: EmptyFlowStorageInput, options?: RequestInit): Promise<EmptyFlowStorageResult> => {
+
+  return customFetch<EmptyFlowStorageResult>(getReclaimEmptyFlowStorageUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      emptyFlowStorageInput,)
+  }
+);}
+
+
+
+
+export const getReclaimEmptyFlowStorageMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reclaimEmptyFlowStorage>>, TError,{data: BodyType<EmptyFlowStorageInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reclaimEmptyFlowStorage>>, TError,{data: BodyType<EmptyFlowStorageInput>}, TContext> => {
+
+const mutationKey = ['reclaimEmptyFlowStorage'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reclaimEmptyFlowStorage>>, {data: BodyType<EmptyFlowStorageInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  reclaimEmptyFlowStorage(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReclaimEmptyFlowStorageMutationResult = NonNullable<Awaited<ReturnType<typeof reclaimEmptyFlowStorage>>>
+    export type ReclaimEmptyFlowStorageMutationBody = BodyType<EmptyFlowStorageInput>
+    export type ReclaimEmptyFlowStorageMutationError = ErrorType<void>
+
+    /**
+ * @summary Administrator-only reclamation of an empty flow table
+ */
+export const useReclaimEmptyFlowStorage = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reclaimEmptyFlowStorage>>, TError,{data: BodyType<EmptyFlowStorageInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reclaimEmptyFlowStorage>>,
+        TError,
+        {data: BodyType<EmptyFlowStorageInput>},
+        TContext
+      > => {
+      return useMutation(getReclaimEmptyFlowStorageMutationOptions(options));
+    }
 
 export const getGetSystemResourcesUrl = () => {
 

@@ -258,6 +258,29 @@ export const GetDashboardStorageResponse = zod.object({
 
 
 /**
+ * Locks and checks the table in one transaction. Refuses non-empty or busy tables, preserves identity and archives, and never runs automatically.
+ * @summary Administrator-only reclamation of an empty flow table
+ */
+export const ReclaimEmptyFlowStorageBody = zod.object({
+  "confirmation": zod.enum(['RECLAIM_EMPTY_FLOW_TABLE'])
+})
+
+export const reclaimEmptyFlowStorageResponseBeforeBytesMin = 0;
+
+export const reclaimEmptyFlowStorageResponseAfterBytesMin = 0;
+
+export const reclaimEmptyFlowStorageResponseReclaimedBytesMin = 0;
+
+
+
+export const ReclaimEmptyFlowStorageResponse = zod.object({
+  "beforeBytes": zod.number().min(reclaimEmptyFlowStorageResponseBeforeBytesMin),
+  "afterBytes": zod.number().min(reclaimEmptyFlowStorageResponseAfterBytesMin),
+  "reclaimedBytes": zod.number().min(reclaimEmptyFlowStorageResponseReclaimedBytesMin)
+})
+
+
+/**
  * @summary Host disk space and RAM usage of the collector server
  */
 export const getSystemResourcesResponseCpuPercentMin = 0;

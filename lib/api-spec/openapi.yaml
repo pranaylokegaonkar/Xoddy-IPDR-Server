@@ -216,6 +216,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DashboardStorage"
+  /dashboard/storage/reclaim:
+    post:
+      operationId: reclaimEmptyFlowStorage
+      tags: [dashboard]
+      summary: Administrator-only reclamation of an empty flow table
+      description: Locks and checks the table in one transaction. Refuses non-empty or busy tables, preserves identity and archives, and never runs automatically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmptyFlowStorageInput"
+      responses:
+        "200":
+          description: Empty-table storage reclaimed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyFlowStorageResult"
+        "400":
+          description: Explicit confirmation missing
+        "401":
+          description: Authentication required
+        "403":
+          description: Administrator access required
+        "409":
+          description: Table contains records or is busy
+        "503":
+          description: Cleanup could not be completed or confirmed
   /dashboard/system-resources:
     get:
       operationId: getSystemResources
@@ -1168,6 +1197,20 @@ components:
           type: number
           minimum: 0
           description: PostgreSQL allocated size of flow_records including indexes, TOAST and reusable space. Includes archived original rows still awaiting retention cleanup. Not network traffic bytes.
+    EmptyFlowStorageInput:
+      type: object
+      required: [confirmation]
+      properties:
+        confirmation:
+          type: string
+          enum: [RECLAIM_EMPTY_FLOW_TABLE]
+    EmptyFlowStorageResult:
+      type: object
+      required: [beforeBytes, afterBytes, reclaimedBytes]
+      properties:
+        beforeBytes: { type: number, minimum: 0 }
+        afterBytes: { type: number, minimum: 0 }
+        reclaimedBytes: { type: number, minimum: 0 }
     ResourceUsage:
       type: object
       required: [total, used, free, percent]
