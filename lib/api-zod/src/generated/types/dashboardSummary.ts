@@ -7,15 +7,9 @@
  */
 
 export interface DashboardSummary {
-  totalFlows: number;
-  flowsToday: number;
   totalNas: number;
   activeNas: number;
   inactiveNas: number;
-  totalBytes: number;
   unreadNotifications: number;
-  archivedBatches: number;
   collectorPort: number;
-  /** @nullable */
-  lastFlowAt?: Date | null;
 }

@@ -153,6 +153,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DashboardSummary"
+  /dashboard/flows:
+    get:
+      operationId: getDashboardFlows
+      tags: [dashboard]
+      summary: Indexed rolling 24-hour count and oldest retained flow
+      responses:
+        "200":
+          description: Flow metrics independent of NAS and alerts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardFlows"
+        "503":
+          description: Flow metrics temporarily unavailable or exceeded the query deadline
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /dashboard/top-talkers:
     get:
       operationId: getTopTalkers
@@ -1135,26 +1153,25 @@ components:
     DashboardSummary:
       type: object
       required:
-        - totalFlows
-        - flowsToday
         - totalNas
         - activeNas
         - inactiveNas
-        - totalBytes
         - unreadNotifications
-        - archivedBatches
         - collectorPort
       properties:
-        totalFlows: { type: integer }
-        flowsToday: { type: integer }
         totalNas: { type: integer }
         activeNas: { type: integer }
         inactiveNas: { type: integer }
-        totalBytes: { type: integer }
         unreadNotifications: { type: integer }
-        archivedBatches: { type: integer }
         collectorPort: { type: integer }
-        lastFlowAt: { type: ["string", "null"], format: date-time }
+    DashboardFlows:
+      type: object
+      required: [flows24h, oldestFlowAt, windowStart, windowEnd]
+      properties:
+        flows24h: { type: number, minimum: 0 }
+        oldestFlowAt: { type: ["string", "null"], format: date-time }
+        windowStart: { type: string, format: date-time }
+        windowEnd: { type: string, format: date-time }
     TopTalker:
       type: object
       required: [ip, count, bytes]
@@ -1179,12 +1196,8 @@ components:
           enum: [resolved, pending, not_public, unavailable]
     DashboardStorage:
       type: object
-      required: [archiveBytes, currentBytes, oldestFlowAt]
+      required: [archiveBytes, currentBytes]
       properties:
-        oldestFlowAt:
-          type: [string, "null"]
-          format: date-time
-          description: Earliest flow start time still stored in flow_records, including archived originals awaiting cleanup. Null when no flow rows remain.
         archiveBytes:
           type: number
           minimum: 0

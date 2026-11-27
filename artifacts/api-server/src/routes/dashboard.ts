@@ -13,6 +13,8 @@ import { nasStatus } from "../lib/serializers";
 import { collectorPort } from "../lib/collector";
 import { CpuUsageSampler } from "../lib/cpu-usage";
 import { ipNetworkLookup, parseNetworkIps } from "../lib/ip-network";
+import { getDashboardFlowMetrics } from "../lib/dashboard-flows";
+import { GetDashboardFlowsResponse, GetDashboardSummaryResponse, GetDashboardStorageResponse } from "@workspace/api-zod";
 
 const router: IRouter = Router();
 const cpuSampler = new CpuUsageSampler();
@@ -20,22 +22,25 @@ const cpuSampler = new CpuUsageSampler();
 router.get("/dashboard/storage", async (_req, res) => {
   // Only archive metadata is scanned. PostgreSQL relation sizing uses filesystem
   // metadata rather than scanning the growing live-flow table.
-  const [[storage], [oldest]] = await Promise.all([
-    db.select({
+  const [storage] = await db.select({
       archiveBytes: sql<string>`coalesce(sum(${flowArchivesTable.compressedBytes}), 0)`,
       currentBytes: sql<string>`pg_total_relation_size('flow_records'::regclass)`,
-    }).from(flowArchivesTable),
-    db.select({ startTime: flowRecordsTable.startTime })
-      .from(flowRecordsTable)
-      .orderBy(flowRecordsTable.startTime)
-      .limit(1),
-  ]);
+    }).from(flowArchivesTable);
   res.setHeader("Cache-Control", "no-store");
-  res.json({
+  res.json(GetDashboardStorageResponse.parse({
     archiveBytes: Number(storage.archiveBytes),
     currentBytes: Number(storage.currentBytes),
-    oldestFlowAt: oldest?.startTime.toISOString() ?? null,
-  });
+  }));
+});
+
+router.get("/dashboard/flows", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    res.json(GetDashboardFlowsResponse.parse(await getDashboardFlowMetrics()));
+  } catch (error) {
+    req.log.warn({ err: error }, "Dashboard flow metrics unavailable");
+    res.status(503).json({ error: "Flow statistics could not be read within the database deadline. Retry shortly." });
+  }
 });
 
 router.get("/dashboard/top-talkers", async (_req, res) => {
@@ -62,30 +67,13 @@ router.get("/dashboard/ip-networks", (req, res) => {
 });
 
 router.get("/dashboard/summary", async (_req, res) => {
-  const today = new Date().toISOString().slice(0, 10);
-
-  const [[flowAgg], nasRows, [unread], [archives], [lastFlow]] =
+  const [nasRows, [unread]] =
     await Promise.all([
-      db
-        .select({
-          total: sql<number>`cast(count(*) as int)`,
-          totalBytes: sql<number>`coalesce(sum(${flowRecordsTable.bytes}), 0)`,
-          flowsToday: sql<number>`cast(count(*) filter (where ${flowRecordsTable.flowDate} = ${today}) as int)`,
-        })
-        .from(flowRecordsTable),
       db.select().from(nasDevicesTable),
       db
         .select({ c: sql<number>`cast(count(*) as int)` })
         .from(notificationsTable)
         .where(eq(notificationsTable.read, false)),
-      db
-        .select({ c: sql<number>`cast(count(*) as int)` })
-        .from(flowArchivesTable),
-      db
-        .select({ t: flowRecordsTable.endTime })
-        .from(flowRecordsTable)
-        .orderBy(desc(flowRecordsTable.endTime))
-        .limit(1),
     ]);
 
   let activeNas = 0;
@@ -95,18 +83,14 @@ router.get("/dashboard/summary", async (_req, res) => {
     else inactiveNas += 1;
   }
 
-  res.json({
-    totalFlows: flowAgg?.total ?? 0,
-    flowsToday: flowAgg?.flowsToday ?? 0,
+  res.setHeader("Cache-Control", "no-store");
+  res.json(GetDashboardSummaryResponse.parse({
     totalNas: nasRows.length,
     activeNas,
     inactiveNas,
-    totalBytes: Number(flowAgg?.totalBytes ?? 0),
     unreadNotifications: unread?.c ?? 0,
-    archivedBatches: archives?.c ?? 0,
     collectorPort: collectorPort(),
-    lastFlowAt: lastFlow?.t ? lastFlow.t.toISOString() : null,
-  });
+  }));
 });
 
 // Read accurate memory figures from /proc/meminfo when available (Linux):

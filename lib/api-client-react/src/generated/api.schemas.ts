@@ -130,17 +130,20 @@ export interface CountResult {
 }
 
 export interface DashboardSummary {
-  totalFlows: number;
-  flowsToday: number;
   totalNas: number;
   activeNas: number;
   inactiveNas: number;
-  totalBytes: number;
   unreadNotifications: number;
-  archivedBatches: number;
   collectorPort: number;
+}
+
+export interface DashboardFlows {
+  /** @minimum 0 */
+  flows24h: number;
   /** @nullable */
-  lastFlowAt?: string | null;
+  oldestFlowAt: string | null;
+  windowStart: string;
+  windowEnd: string;
 }
 
 export type TopTalkerIspStatus = typeof TopTalkerIspStatus[keyof typeof TopTalkerIspStatus];
@@ -180,11 +183,6 @@ export interface IpNetwork {
 }
 
 export interface DashboardStorage {
-  /**
-     * Earliest flow start time still stored in flow_records, including archived originals awaiting cleanup. Null when no flow rows remain.
-     * @nullable
-     */
-  oldestFlowAt: string | null;
   /**
      * Sum of compressed archive file sizes, including imported archives; each archive counted once regardless of storage location.
      * @minimum 0

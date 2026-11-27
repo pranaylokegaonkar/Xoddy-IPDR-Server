@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useGetDashboardSummary, getGetDashboardSummaryQueryKey, useDeleteAllFlows, useGetAllFlowDeletionStatus, getGetAllFlowDeletionStatusQueryKey, useGetSystemResources, getGetSystemResourcesQueryKey, useGetDashboardStorage, getGetDashboardStorageQueryKey } from "@workspace/api-client-react";
+import { useGetDashboardFlows, getGetDashboardFlowsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Server, Activity, ArrowUpRight, ArrowDownRight, ShieldCheck, Cpu, Bell, Trash2, Loader2, HardDrive, MemoryStick, Archive, Database } from "lucide-react";
@@ -19,7 +20,15 @@ export default function Dashboard() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [currentDateTime, setCurrentDateTime] = useState(() => new Date());
-  const { data: summary, isLoading: isLoadingSummary } = useGetDashboardSummary({ query: { queryKey: getGetDashboardSummaryQueryKey() } });
+  const summaryQuery = useGetDashboardSummary({ query: {
+    queryKey: getGetDashboardSummaryQueryKey(), refetchInterval: 30000, retry: false,
+  } });
+  const { isLoading: isLoadingSummary } = summaryQuery;
+  const summary = summaryQuery.isError ? undefined : summaryQuery.data;
+  const flowQuery = useGetDashboardFlows({ query: {
+    queryKey: getGetDashboardFlowsQueryKey(), refetchInterval: 60000, retry: false,
+  } });
+  const flows = flowQuery.isError ? undefined : flowQuery.data;
   const { data: resources, isLoading: isLoadingResources, isError: isResourcesError } = useGetSystemResources({ query: { queryKey: getGetSystemResourcesQueryKey(), refetchInterval: 10000 } });
   const cpu = isResourcesError ? null : resources?.cpu;
   const storageQuery = useGetDashboardStorage({
@@ -60,6 +69,8 @@ export default function Dashboard() {
     if (wasPurging.current) {
       wasPurging.current = false;
       queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetDashboardFlowsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetDashboardStorageQueryKey() });
       if (purgeStatus.lastError) {
         toast({ title: "Purge failed", description: purgeStatus.lastError, variant: "destructive" });
       } else {
@@ -160,29 +171,33 @@ export default function Dashboard() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <MetricCard 
             title="Total Flows (24h)" 
-            value={isLoadingSummary ? null : formatNumber(summary?.flowsToday || 0)} 
+            value={flowQuery.isLoading ? null : flows ? formatNumber(flows.flows24h) : "Unavailable"}
             icon={Activity} 
-            description={isLoadingSummary ? null : `${formatNumber(summary?.totalFlows || 0)} total retained`}
+            description={flowQuery.isError ? (
+              <button className="text-destructive underline" onClick={() => void flowQuery.refetch()}>
+                Statistics timed out or unavailable · Retry
+              </button>
+            ) : flows ? "Rolling last 24 hours · updated every minute" : "Reading flow statistics…"}
             action={
               <div className="ml-2" aria-live="polite">
                 <p className="text-xs text-muted-foreground">Oldest flow record</p>
                 <p className="mt-1 text-sm font-semibold tabular-nums">
-                  {storageQuery.isLoading ? "Loading…"
-                    : !storage ? "Unable to load"
-                      : storage.oldestFlowAt
-                        ? `${flowDateFormatter.format(new Date(storage.oldestFlowAt))} IST`
+                  {flowQuery.isLoading ? "Loading…"
+                    : !flows ? "Unable to load"
+                      : flows.oldestFlowAt
+                        ? `${flowDateFormatter.format(new Date(flows.oldestFlowAt))} IST`
                         : "No flow data"}
                 </p>
               </div>
             }
-            trend="+12%"
-            trendUp={true}
           />
           <MetricCard 
             title="Active NAS Devices" 
-            value={isLoadingSummary ? null : summary?.activeNas} 
+            value={isLoadingSummary ? null : summary?.activeNas ?? "Unavailable"}
             icon={Server} 
-            description={isLoadingSummary ? null : `${summary?.inactiveNas} inactive / ${summary?.totalNas} total`}
+            description={isLoadingSummary ? null : summary
+              ? `${summary.inactiveNas} inactive / ${summary.totalNas} total`
+              : <button className="text-destructive underline" onClick={() => void summaryQuery.refetch()}>Unable to load · Retry</button>}
           />
           <MetricCard 
             title="CPU Utilization"
@@ -199,9 +214,11 @@ export default function Dashboard() {
           />
           <MetricCard 
             title="Unread Alerts" 
-            value={isLoadingSummary ? null : summary?.unreadNotifications} 
+            value={isLoadingSummary ? null : summary?.unreadNotifications ?? "Unavailable"}
             icon={Bell} 
-            description="Require attention"
+            description={summaryQuery.isError
+              ? <button className="text-destructive underline" onClick={() => void summaryQuery.refetch()}>Unable to load · Retry</button>
+              : "Require attention"}
             alert={!isLoadingSummary && (summary?.unreadNotifications || 0) > 0}
           />
         </div>

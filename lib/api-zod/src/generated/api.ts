@@ -185,16 +185,26 @@ export const HealthCheckResponse = zod.object({
  * @summary Dashboard summary metrics
  */
 export const GetDashboardSummaryResponse = zod.object({
-  "totalFlows": zod.number(),
-  "flowsToday": zod.number(),
   "totalNas": zod.number(),
   "activeNas": zod.number(),
   "inactiveNas": zod.number(),
-  "totalBytes": zod.number(),
   "unreadNotifications": zod.number(),
-  "archivedBatches": zod.number(),
-  "collectorPort": zod.number(),
-  "lastFlowAt": zod.coerce.date().nullish()
+  "collectorPort": zod.number()
+})
+
+
+/**
+ * @summary Indexed rolling 24-hour count and oldest retained flow
+ */
+export const getDashboardFlowsResponseFlows24hMin = 0;
+
+
+
+export const GetDashboardFlowsResponse = zod.object({
+  "flows24h": zod.number().min(getDashboardFlowsResponseFlows24hMin),
+  "oldestFlowAt": zod.coerce.date().nullable(),
+  "windowStart": zod.coerce.date(),
+  "windowEnd": zod.coerce.date()
 })
 
 
@@ -242,7 +252,6 @@ export const getDashboardStorageResponseCurrentBytesMin = 0;
 
 
 export const GetDashboardStorageResponse = zod.object({
-  "oldestFlowAt": zod.coerce.date().nullable().describe('Earliest flow start time still stored in flow_records, including archived originals awaiting cleanup. Null when no flow rows remain.'),
   "archiveBytes": zod.number().min(getDashboardStorageResponseArchiveBytesMin).describe('Sum of compressed archive file sizes, including imported archives; each archive counted once regardless of storage location.'),
   "currentBytes": zod.number().min(getDashboardStorageResponseCurrentBytesMin).describe('PostgreSQL allocated size of flow_records including indexes, TOAST and reusable space. Includes archived original rows still awaiting retention cleanup. Not network traffic bytes.')
 })

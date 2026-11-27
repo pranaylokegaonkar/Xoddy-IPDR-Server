@@ -35,6 +35,7 @@ import type {
   CompressionStatus,
   CountResult,
   CurrentUser,
+  DashboardFlows,
   DashboardStorage,
   DashboardSummary,
   DeleteArchivesInput,
@@ -694,6 +695,83 @@ export function useGetDashboardSummary<TData = Awaited<ReturnType<typeof getDash
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetDashboardSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetDashboardFlowsUrl = () => {
+
+
+
+
+  return `/api/dashboard/flows`
+}
+
+/**
+ * @summary Indexed rolling 24-hour count and oldest retained flow
+ */
+export const getDashboardFlows = async ( options?: RequestInit): Promise<DashboardFlows> => {
+
+  return customFetch<DashboardFlows>(getGetDashboardFlowsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDashboardFlowsQueryKey = () => {
+    return [
+    `/api/dashboard/flows`
+    ] as const;
+    }
+
+
+export const getGetDashboardFlowsQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardFlows>>, TError = ErrorType<Error>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardFlows>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDashboardFlowsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardFlows>>> = ({ signal }) => getDashboardFlows({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDashboardFlows>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDashboardFlowsQueryResult = NonNullable<Awaited<ReturnType<typeof getDashboardFlows>>>
+export type GetDashboardFlowsQueryError = ErrorType<Error>
+
+
+/**
+ * @summary Indexed rolling 24-hour count and oldest retained flow
+ */
+
+export function useGetDashboardFlows<TData = Awaited<ReturnType<typeof getDashboardFlows>>, TError = ErrorType<Error>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardFlows>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDashboardFlowsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

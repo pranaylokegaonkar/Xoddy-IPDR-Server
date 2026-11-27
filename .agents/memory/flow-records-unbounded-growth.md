@@ -17,10 +17,10 @@ code returned instantly on a few thousand dev rows. The discriminator between de
 size, not a code bug. Builds + typechecks were clean; the queries were just unindexed full scans on
 millions of rows.
 
-**How to apply:** `flow-trend` and `top-talkers` filter `start_time >= now() - interval '24 hours'`,
-supported by an index on `start_time`. Do not add all-time full-table aggregate widgets (an all-time
-"Top NAS Devices" `GROUP BY nas_id` widget was removed for this reason). The `summary` endpoint's
-all-time `count(*)`/`sum(bytes)` is the remaining unscoped scan — if it ever becomes the bottleneck,
-either window it or use an approximate count (`pg_class.reltuples`). On a huge prod table, build new
-indexes with `CREATE INDEX CONCURRENTLY` so the collector's inserts aren't blocked by the table lock
-that a plain drizzle `push` / `CREATE INDEX` takes.
+**How to apply:** Keep indexed, recent-window flow calculations independent of lightweight
+NAS/alert and storage requests. Bound database reads and show an explicit unavailable state on
+failure, never a false zero or an unlabelled estimate. After large deletions, an empty logical
+table can retain substantial physical storage and dead index entries: allocated bytes are not
+evidence of surviving records. Recommend inspection and ordinary maintenance, not automatic
+VACUUM FULL or TRUNCATE. On a huge production table, plan new indexes using
+`CREATE INDEX CONCURRENTLY` rather than blocking collector inserts through a normal schema push.

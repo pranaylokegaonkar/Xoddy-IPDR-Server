@@ -1,5 +1,51 @@
 # Replit → GitHub → Ubuntu update
 
+## Dashboard performance and post-deletion maintenance
+
+The dashboard summary reads NAS devices and unread alerts only. Rolling 24-hour
+flow statistics and the oldest retained flow have their own request. They use the
+existing `flow_records_start_idx`, a separate two-connection read-only pool,
+a 2-second connection-acquisition deadline and 5-second per-statement deadline.
+Simultaneous viewers share an in-flight flow request. Failures show **Unavailable**
+with Retry, never a fabricated zero. No unbounded retained-row count, byte sum,
+archive count or newest-end-time sort is performed on dashboard load.
+The former “total retained” subtitle was removed rather than replaced with an
+unlabelled estimate. Storage sizes load independently of flow-row queries.
+
+After a bulk deletion, allocated table and index space may remain large while the
+logical row count is zero. Normal PostgreSQL autovacuum reclaims dead rows for
+reuse and updates planner statistics. Do not automatically run maintenance on
+every page load, deletion, startup or update.
+
+On Ubuntu, first confirm the database name matches the service's configured
+database; the example below uses the existing `xoddy_ipdr` database. These
+statistics are estimates, **not proof of remaining records or deletion success**:
+
+```bash
+cd /tmp
+sudo -u postgres psql -d xoddy_ipdr -P pager=off -c "
+SELECT relname, n_live_tup, n_dead_tup, last_autovacuum, last_autoanalyze
+FROM pg_stat_user_tables WHERE relname='flow_records';"
+```
+
+If needed, a database administrator can run ordinary maintenance in a quieter
+period, after active deletion/archive work has finished:
+
+```bash
+sudo -u postgres psql -v ON_ERROR_STOP=1 -d xoddy_ipdr <<'SQL'
+SET lock_timeout = '2s';
+SET statement_timeout = '5min';
+VACUUM (ANALYZE) public.flow_records;
+SQL
+```
+
+This is an explicit **manual** maintenance operation. It may add disk I/O and may
+time out on a large table; inspect the outcome instead of repeatedly retrying.
+Ordinary VACUUM permits normal reads/writes, but usually does not return all
+allocated space to the operating system. Do **not** substitute `VACUUM FULL`,
+`TRUNCATE` or `REINDEX` without a separate maintenance plan and approval.
+No live-server maintenance is performed by these dashboard changes.
+
 ## Hourly archive policy
 
 New automatic archives use fixed IST clock hours, for example 10:00–11:00.
