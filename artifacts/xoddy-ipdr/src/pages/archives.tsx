@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   useGetArchives,
   getGetArchivesQueryKey,
@@ -36,6 +36,8 @@ export default function Archives() {
   const [endDate, setEndDate] = useState(todayIst);
   const [nasId, setNasId] = useState("all");
   const [hasRequestedData, setHasRequestedData] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<"50" | "all">("50");
   const [appliedFilters, setAppliedFilters] = useState({
     startDate: todayIst,
     endDate: todayIst,
@@ -91,6 +93,22 @@ export default function Archives() {
 
   // Row selection for bulk delete.
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const totalResults = archives?.length ?? 0;
+  const totalPages = pageSize === "all" ? 1 : Math.max(1, Math.ceil(totalResults / 50));
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = pageSize === "all" ? 0 : (currentPage - 1) * 50;
+  const visibleArchives = useMemo(
+    () => pageSize === "all" ? (archives ?? []) : (archives ?? []).slice(pageStart, pageStart + 50),
+    [archives, pageSize, pageStart],
+  );
+  useEffect(() => {
+    setPage(currentPage);
+  }, [currentPage]);
+  // Never leave hidden rows selected for a destructive action after paging or refresh.
+  useEffect(() => {
+    const visibleIds = new Set(visibleArchives.map((archive) => archive.id));
+    setSelected((previous) => new Set([...previous].filter((id) => visibleIds.has(id))));
+  }, [visibleArchives]);
   useEffect(() => {
     setSelected(new Set());
   }, [startDate, endDate, nasId]);
@@ -98,6 +116,7 @@ export default function Archives() {
   const handleShowData = () => {
     if (invalidDateRange) return;
     setSelected(new Set());
+    setPage(1);
     if (!hasRequestedData || hasPendingFilters) {
       setAppliedFilters({ startDate, endDate, nasId });
       setHasRequestedData(true);
@@ -116,11 +135,11 @@ export default function Archives() {
     });
   };
   const allSelected =
-    hasRequestedData && !!archives && archives.length > 0 && archives.every((archive) => selected.has(archive.id));
+    hasRequestedData && visibleArchives.length > 0 && visibleArchives.every((archive) => selected.has(archive.id));
   const toggleAll = () => {
     if (!hasRequestedData) return;
     if (allSelected) setSelected(new Set());
-    else setSelected(new Set((archives ?? []).map((a) => a.id)));
+    else setSelected(new Set(visibleArchives.map((a) => a.id)));
   };
 
   const refreshArchives = () => Promise.all([
@@ -336,7 +355,7 @@ export default function Archives() {
                       checked={allSelected}
                       onCheckedChange={toggleAll}
                       disabled={bulkDeleting || !hasRequestedData}
-                      aria-label="Select all archives"
+                      aria-label="Select all archives on this page"
                     />
                   </TableHead>
                   <TableHead className="font-mono text-xs">File Name</TableHead>
@@ -383,7 +402,7 @@ export default function Archives() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  archives?.map((archive) => (
+                  visibleArchives.map((archive) => (
                     <TableRow key={archive.id} data-state={selected.has(archive.id) ? "selected" : undefined}>
                       <TableCell>
                         <Checkbox
@@ -436,6 +455,57 @@ export default function Archives() {
                 )}
               </TableBody>
             </Table>
+            {hasRequestedData && !isLoading && !isError && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t p-4 text-sm">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2">
+                    Entries per page
+                    <select
+                      className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                      value={pageSize}
+                      disabled={bulkDeleting}
+                      onChange={(event) => {
+                        setPageSize(event.target.value === "all" ? "all" : "50");
+                        setPage(1);
+                        setSelected(new Set());
+                      }}
+                    >
+                      <option value="50">50</option>
+                      <option value="all">Show all</option>
+                    </select>
+                  </label>
+                  <span className="text-muted-foreground" aria-live="polite">
+                    Showing {totalResults === 0 ? 0 : pageStart + 1}–{Math.min(pageStart + visibleArchives.length, totalResults)} of {totalResults.toLocaleString()} entries
+                  </span>
+                  {selected.size > 0 && (
+                    <span className="text-muted-foreground">{selected.size} selected on this page</span>
+                  )}
+                </div>
+                <nav aria-label="Archive result pages" className="flex items-center gap-2">
+                  <Button
+                    variant="outline" size="sm"
+                    disabled={currentPage <= 1 || bulkDeleting}
+                    onClick={() => { setPage(1); setSelected(new Set()); }}
+                  >First</Button>
+                  <Button
+                    variant="outline" size="sm"
+                    disabled={currentPage <= 1 || bulkDeleting}
+                    onClick={() => { setPage(currentPage - 1); setSelected(new Set()); }}
+                  >Previous</Button>
+                  <span className="whitespace-nowrap">Page {currentPage} of {totalPages}</span>
+                  <Button
+                    variant="outline" size="sm"
+                    disabled={currentPage >= totalPages || bulkDeleting}
+                    onClick={() => { setPage(currentPage + 1); setSelected(new Set()); }}
+                  >Next</Button>
+                  <Button
+                    variant="outline" size="sm"
+                    disabled={currentPage >= totalPages || bulkDeleting}
+                    onClick={() => { setPage(totalPages); setSelected(new Set()); }}
+                  >Last</Button>
+                </nav>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
