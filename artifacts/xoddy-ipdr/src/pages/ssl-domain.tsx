@@ -12,7 +12,7 @@ import {
   useDisableSslDomainSettings,
 } from "@workspace/api-client-react";
 import type { SslDomainInput, SslDomainStatus } from "@workspace/api-client-react";
-import { AlertTriangle, ExternalLink, FileKey, Globe, Lock, RefreshCw, ShieldCheck, ShieldOff, Upload } from "lucide-react";
+import { AlertTriangle, ExternalLink, FileKey, Globe, Lock, RefreshCw, ShieldCheck, ShieldOff } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -35,9 +35,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useCurrentUser } from "@/lib/auth";
 import NotFound from "@/pages/not-found";
-
-const CERT_MAX = 65536;
-const KEY_MAX = 16384;
+import { SslCertificateInputs } from "@/components/settings/ssl-certificate-inputs";
+import { certificatePayload, emptyCertificateDraft, hasCertificateDraft } from "@/lib/ssl-certificate-input";
 
 const hostnameRe = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
@@ -67,11 +66,6 @@ function fmt(ts?: string | null): string {
   } catch {
     return ts;
   }
-}
-
-function readFile(file: File, max: number): Promise<string> {
-  if (file.size > max) return Promise.reject(new Error(`${file.name} exceeds ${Math.round(max / 1024)} KB`));
-  return file.text();
 }
 
 function StatusPill({ status }: { status: SslDomainStatus }) {
@@ -117,10 +111,7 @@ function SslDomainSettings() {
   const apply = useApplySslDomainSettings();
   const disable = useDisableSslDomainSettings();
 
-  const certRef = useRef<HTMLInputElement>(null);
-  const keyRef = useRef<HTMLInputElement>(null);
-  const [certFile, setCertFile] = useState<File | null>(null);
-  const [keyFile, setKeyFile] = useState<File | null>(null);
+  const [certificateDraft, setCertificateDraft] = useState(emptyCertificateDraft);
   const [fileError, setFileError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | "apply" | "disable">(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -140,19 +131,19 @@ function SslDomainSettings() {
     const rev = status.config?.revision ?? null;
     if (initRev.current === rev) return;
     // only reset when form has no in-progress edits (or on first load)
-    if (initRev.current !== undefined && form.formState.isDirty) return;
+    if (initRev.current !== undefined && (form.formState.isDirty || hasCertificateDraft(certificateDraft))) return;
     initRev.current = rev;
     form.reset({
       hostname: status.config?.hostname ?? "",
       certificateType: status.config?.certificateType ?? "normal",
       redirectToDomain: status.config?.redirectToDomain ?? false,
     });
-  }, [status, form]);
+  }, [status, form, certificateDraft]);
 
   const setStatus = (s: SslDomainStatus) => queryClient.setQueryData(getGetSslDomainSettingsQueryKey(), s);
 
   const busy = readingFiles || save.isPending || apply.isPending || disable.isPending;
-  const hasUnsaved = form.formState.isDirty || !!certFile || !!keyFile;
+  const hasUnsaved = form.formState.isDirty || hasCertificateDraft(certificateDraft);
   const config = status?.config ?? null;
   const applied = status?.applied ?? null;
   const pending = !!config && (!applied?.enabled || applied.revision !== config.revision);
@@ -160,40 +151,22 @@ function SslDomainSettings() {
   const canDisable = !!applied?.enabled && !!status?.applySupported && !busy;
 
   const clearFiles = () => {
-    setCertFile(null);
-    setKeyFile(null);
-    if (certRef.current) certRef.current.value = "";
-    if (keyRef.current) keyRef.current.value = "";
+    setCertificateDraft(emptyCertificateDraft());
   };
 
   const onSubmit = async (values: FormValues) => {
     if (busy) return;
     setFileError(null);
     setActionError(null);
-    if (!!certFile !== !!keyFile) {
-      setFileError("Select both the certificate and the private key, or neither to keep the saved certificate.");
-      return;
-    }
-    if (!certFile && !config) {
-      setFileError("A certificate and private key are required for the first save.");
-      return;
-    }
     const data: SslDomainInput = { ...values, hostname: values.hostname.trim().toLowerCase() };
-    if (certFile && keyFile) {
-      if (!secureUpload) {
-        setFileError("Private key upload is blocked over plain HTTP. Use HTTPS or an SSH tunnel to localhost.");
-        return;
-      }
-      setReadingFiles(true);
-      try {
-        data.certificatePem = await readFile(certFile, CERT_MAX);
-        data.privateKeyPem = await readFile(keyFile, KEY_MAX);
-      } catch (e) {
-        setFileError(errMsg(e, "Could not read file"));
-        return;
-      } finally {
-        setReadingFiles(false);
-      }
+    setReadingFiles(true);
+    try {
+      Object.assign(data, await certificatePayload(certificateDraft, !!config, secureUpload));
+    } catch (e) {
+      setFileError(errMsg(e, "Could not read certificate or private key"));
+      return;
+    } finally {
+      setReadingFiles(false);
     }
     save.mutate(
       { data },
@@ -372,46 +345,13 @@ function SslDomainSettings() {
                       )}
                     />
 
-                    <div className="space-y-2">
-                      <div className="text-sm font-medium">Certificate files</div>
-                      <p className="text-xs text-muted-foreground">
-                        {config ? "Select both to replace the saved certificate, or neither to keep it." : "Both files required."} Files are read in your browser only when you save.
-                      </p>
-                      <div className="grid sm:grid-cols-2 gap-2">
-                        <FilePick
-                          label="Certificate chain (PEM)"
-                          icon={Upload}
-                          file={certFile}
-                          inputRef={certRef}
-                          accept=".pem,.crt,.cer"
-                          max={CERT_MAX}
-                          testId="input-certificate"
-                          onPick={(f, err) => { setFileError(err); setCertFile(f); }}
-                          disabled={busy || !secureUpload}
-                        />
-                        <FilePick
-                          label="Private key (PEM)"
-                          icon={FileKey}
-                          file={keyFile}
-                          inputRef={keyRef}
-                          accept=".pem,.key"
-                          max={KEY_MAX}
-                          testId="input-private-key"
-                          onPick={(f, err) => { setFileError(err); setKeyFile(f); }}
-                          disabled={busy || !secureUpload}
-                        />
-                      </div>
-                      {!secureUpload && (
-                        <p className="text-xs text-amber-700 rounded-md bg-amber-500/10 p-2.5" data-testid="text-insecure-upload">
-                          Private key uploads require HTTPS or a localhost SSH tunnel. File upload is disabled on this plain HTTP connection; you can still save hostname and redirect changes with the existing certificate.
-                        </p>
-                      )}
-                      {fileError && <p className="text-sm text-destructive" data-testid="text-file-error">{fileError}</p>}
-                    </div>
+                    <SslCertificateInputs draft={certificateDraft} onChange={setCertificateDraft}
+                      error={fileError} onError={setFileError} busy={busy}
+                      secureConnection={secureUpload} hasSavedCertificate={!!config} />
 
                     <div className="flex flex-wrap items-center gap-3 pt-2 border-t">
                       <Button type="submit" disabled={busy || !hasUnsaved} data-testid="button-save">
-                        {readingFiles ? "Reading files..." : save.isPending ? "Validating..." : "Save settings"}
+                         {readingFiles ? "Preparing certificate..." : save.isPending ? "Validating..." : "Save settings"}
                       </Button>
                       {hasUnsaved && (
                         <>
@@ -536,45 +476,5 @@ function SslDomainSettings() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
-  );
-}
-
-function FilePick(props: {
-  label: string;
-  icon: typeof Upload;
-  file: File | null;
-  inputRef: React.RefObject<HTMLInputElement | null>;
-  accept: string;
-  max: number;
-  testId: string;
-  disabled: boolean;
-  onPick: (f: File | null, err: string | null) => void;
-}) {
-  const Icon = props.icon;
-  return (
-    <label className={`flex items-center gap-2.5 rounded-md border border-dashed px-3 py-3 text-sm cursor-pointer hover:bg-muted/50 ${props.file ? "border-primary/60 bg-primary/5" : ""}`}>
-      <Icon className="size-4 text-muted-foreground shrink-0" />
-      <span className="min-w-0">
-        <span className="block text-xs text-muted-foreground">{props.label}</span>
-        <span className="block truncate font-mono text-xs" data-testid={`text-${props.testId}-name`}>{props.file ? props.file.name : "Choose file"}</span>
-      </span>
-      <input
-        ref={props.inputRef}
-        type="file"
-        accept={props.accept}
-        className="sr-only"
-        disabled={props.disabled}
-        data-testid={props.testId}
-        onChange={(e) => {
-          const f = e.target.files?.[0] ?? null;
-          if (f && f.size > props.max) {
-            e.target.value = "";
-            props.onPick(null, `${f.name} exceeds ${Math.round(props.max / 1024)} KB limit`);
-            return;
-          }
-          props.onPick(f, null);
-        }}
-      />
-    </label>
   );
 }

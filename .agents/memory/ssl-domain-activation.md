@@ -18,6 +18,6 @@ server, and an unprivileged web process must not gain general root commands.
 of service-writable settings. Preserve root-controlled Nginx setup, explicit
 apply/disable confirmation and recovery after uncertain outcomes. Never weaken
 the opt-in boundary merely to make a preview status appear ready. Upload private
-keys only through HTTPS or a local SSH tunnel; do not accept public HTTP uploads
-as a bootstrap shortcut. Do not automatically issue certificates, change DNS,
+keys, whether uploaded or pasted as PEM, only through HTTPS or a local SSH tunnel;
+do not accept public HTTP entry as a bootstrap shortcut. Do not automatically issue certificates, change DNS,
 enable HSTS or push/deploy configuration as part of saving settings.
