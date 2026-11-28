@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Readable } from "node:stream";
 import { gzipSync } from "node:zlib";
 import { consumeArchive, normalizeArchivedFlow, matchesArchivedFlow } from "./old-search-records";
+import { SearchOldSearchSessionBody, ExportOldSearchSessionBody } from "@workspace/api-zod";
 
 export const sampleFlow = (id = 1) => ({
   id, nasId: 7, srcIp: "192.0.2.1", dstIp: "198.51.100.1",
@@ -43,4 +44,28 @@ test("normalization validates records and filters all IP/NAT/NAS/date/time crite
   ]) assert.equal(matchesArchivedFlow(r, wrong), false);
   assert.throws(() => normalizeArchivedFlow({ ...sampleFlow(), bytes: "123" }, "x"));
   assert.throws(() => normalizeArchivedFlow({ ...sampleFlow(), endTime: "bad" }, "x"));
+});
+test("port matching is optional, exact, combined with other filters and preserves port zero", () => {
+  const row = normalizeArchivedFlow(sampleFlow(), "Test NAS");
+  assert.ok(matchesArchivedFlow(row, { srcPort: 1000 }));
+  assert.ok(matchesArchivedFlow(row, { dstPort: 443 }));
+  assert.ok(matchesArchivedFlow(row, { srcPort: 1000, dstPort: 443, srcIp: row.srcIp }));
+  assert.equal(matchesArchivedFlow(row, { srcPort: 1001, dstPort: 443 }), false);
+  assert.equal(matchesArchivedFlow(row, { srcPort: 1000, dstPort: 80 }), false);
+  assert.equal(matchesArchivedFlow(row, { srcPort: 0 }), false);
+  const edge = { ...row, srcPort: 0, dstPort: 65535 };
+  assert.ok(matchesArchivedFlow(edge, { srcPort: 0, dstPort: 65535 }));
+  assert.ok(matchesArchivedFlow(edge, {}));
+});
+test("search and both export formats validate and retain optional numeric ports", () => {
+  assert.equal(SearchOldSearchSessionBody.parse({ srcPort: 0, dstPort: 65535 }).srcPort, 0);
+  for (const format of ["text", "excel"] as const) {
+    assert.equal(ExportOldSearchSessionBody.parse({ format, srcPort: 1000, dstPort: 443 }).dstPort, 443);
+    // Orval emits z.number() for OpenAPI integers; validateOldFilters also
+    // rejects fractions before search/export (covered by route-level tests).
+    for (const value of [-1, 65536, "443", null]) {
+      assert.equal(SearchOldSearchSessionBody.safeParse({ srcPort: value }).success, false);
+      assert.equal(ExportOldSearchSessionBody.safeParse({ format, dstPort: value }).success, false);
+    }
+  }
 });

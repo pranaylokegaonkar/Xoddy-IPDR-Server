@@ -403,9 +403,19 @@ export const SearchOldSearchSessionParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const searchOldSearchSessionBodySrcPortMin = 0;
+export const searchOldSearchSessionBodySrcPortMax = 65535;
+
+export const searchOldSearchSessionBodyDstPortMin = 0;
+export const searchOldSearchSessionBodyDstPortMax = 65535;
+
+
+
 export const SearchOldSearchSessionBody = zod.object({
   "srcIp": zod.string().optional(),
   "dstIp": zod.string().optional(),
+  "srcPort": zod.number().min(searchOldSearchSessionBodySrcPortMin).max(searchOldSearchSessionBodySrcPortMax).optional(),
+  "dstPort": zod.number().min(searchOldSearchSessionBodyDstPortMin).max(searchOldSearchSessionBodyDstPortMax).optional(),
   "srcNatIp": zod.string().optional(),
   "dstNatIp": zod.string().optional(),
   "nasId": zod.number().optional(),
@@ -447,12 +457,20 @@ export const ExportOldSearchSessionParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const exportOldSearchSessionBodyOneSrcPortMin = 0;
+export const exportOldSearchSessionBodyOneSrcPortMax = 65535;
+
+export const exportOldSearchSessionBodyOneDstPortMin = 0;
+export const exportOldSearchSessionBodyOneDstPortMax = 65535;
+
 export const exportOldSearchSessionBodyTwoReleaseAfterExportDefault = false;
 
 export const ExportOldSearchSessionBody = zod.object({
   "format": zod.enum(['text', 'excel']),
   "srcIp": zod.string().optional(),
   "dstIp": zod.string().optional(),
+  "srcPort": zod.number().min(exportOldSearchSessionBodyOneSrcPortMin).max(exportOldSearchSessionBodyOneSrcPortMax).optional(),
+  "dstPort": zod.number().min(exportOldSearchSessionBodyOneDstPortMin).max(exportOldSearchSessionBodyOneDstPortMax).optional(),
   "srcNatIp": zod.string().optional(),
   "dstNatIp": zod.string().optional(),
   "nasId": zod.number().optional(),

@@ -282,6 +282,11 @@ export async function releaseOldSession(owner: number, id: string, state: "relea
   return { released: true };
 }
 export function validateOldFilters(f: FlowSearch) {
+  for (const key of ["srcPort", "dstPort"] as const) {
+    const port = f[key];
+    if (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535))
+      throw new OldSearchError(`Invalid ${key === "srcPort" ? "source" : "destination"} port. Use a whole number from 0 to 65535.`);
+  }
   for (const key of ["dateFrom", "dateTo"] as const) {
     const value = f[key];
     if (value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value))

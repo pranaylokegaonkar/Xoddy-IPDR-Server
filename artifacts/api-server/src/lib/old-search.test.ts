@@ -13,6 +13,7 @@ import {
 import { ARCHIVE_LOCK_NAMESPACE, withArchiveDeletionLocks, ArchiveLockedError } from "./archive-locks";
 import { normalizeArchivedFlow } from "./old-search-records";
 import router from "../routes/old-search";
+import ExcelJS from "exceljs";
 
 const row = (id: number, endTime = "2026-10-28T01:00:00Z") => ({
   id, nasId: 7, srcIp: "192.0.2.1", dstIp: "198.51.100.1", srcNatIp: null, dstNatIp: null,
@@ -131,7 +132,8 @@ test("oversized metadata fails before decompression; range and filter validation
   await assert.rejects(prepareOldSession(104, { ...range, archiveIds: [1] }), /512 MiB/);
   assert.equal(clients[0].released, true);
   assert.throws(() => validateArchiveRange({ startAt: range.endAt, endAt: range.startAt }), /start/);
-  for (const f of [{ page: -1 }, { pageSize: 201 }, { nasId: 1.5 }, { startTime: "25:00" }, { dateFrom: "2026-02-30" }])
+  for (const f of [{ page: -1 }, { pageSize: 201 }, { nasId: 1.5 }, { startTime: "25:00" }, { dateFrom: "2026-02-30" },
+    { srcPort: -1 }, { srcPort: 1.5 }, { dstPort: 65536 }])
     assert.throws(() => validateOldFilters(f));
 });
 test("expiry removes temporary data without status polling extending the deadline", async (t) => {
@@ -144,7 +146,11 @@ test("expiry removes temporary data without status polling extending the deadlin
   await assert.rejects(useOldWorkspace(105, s.id, async () => {}), /not ready/);
 });
 test("text and Excel exports use filters and optional release happens after transfer", async (t) => {
-  fixtures(t, [[row(15), { ...row(16), srcIp: "192.0.2.99" }]]);
+  fixtures(t, [[row(15),
+    { ...row(16), srcIp: "192.0.2.99", srcPort: 50123, dstPort: 53 },
+    { ...row(17), srcIp: "192.0.2.99", srcPort: 50124, dstPort: 53 },
+    { ...row(18), srcIp: "192.0.2.99", srcPort: 50123, dstPort: 443 },
+  ]]);
   // Audit is stubbed too: this test never writes to the application database.
   t.mock.method(db, "insert", (() => ({ values: async () => [] })) as unknown as typeof db.insert);
   const s = await prepareOldSession(106, { ...range, archiveIds: [1] });
@@ -168,16 +174,20 @@ test("text and Excel exports use filters and optional release happens after tran
     return res;
   }
   try {
-    const text = await request({ format: "text", srcIp: "192.0.2.99" });
+    assert.equal((await request({ format: "text", srcPort: 50123.5 })).code, 400);
+    const text = await request({ format: "text", srcIp: "192.0.2.99", srcPort: 50123, dstPort: 53 });
     assert.equal(text.code, 200);
     assert.equal(typeof text.body, "string");
     assert.ok((text.body as string).includes("192.0.2.99"));
     assert.equal((text.body as string).split("\n").length, 2);
     assert.equal((await oldSessionStatus(106, s.id)).state, "ready", "manual release is the default");
-    const excel = await request({ format: "excel", releaseAfterExport: true });
+    const excel = await request({ format: "excel", srcPort: 50123, dstPort: 53, releaseAfterExport: true });
     assert.equal(excel.code, 200);
     assert.ok(Buffer.isBuffer(excel.body));
     assert.equal((excel.body as Buffer).subarray(0, 2).toString(), "PK");
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(Uint8Array.from(excel.body as Buffer).buffer);
+    assert.equal(workbook.worksheets[0].rowCount, 2, "header plus only the row matching both ports");
     assert.equal((await oldSessionStatus(106, s.id)).state, "released");
   } finally { await releaseOldSession(106, s.id); }
 });

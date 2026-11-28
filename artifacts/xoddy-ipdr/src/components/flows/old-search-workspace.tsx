@@ -45,7 +45,13 @@ export function OldSearchWorkspace({ session, onBusyChange, onReleasedByExport }
     );
   };
 
-  const onSubmit = (e: React.FormEvent) => { e.preventDefault(); run(filtersToPayload(filters), 1); };
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    try { run(filtersToPayload(filters), 1); }
+    catch (error) {
+      toast({ title: "Invalid port filter", description: error instanceof Error ? error.message : "Enter a valid port number.", variant: "destructive" });
+    }
+  };
 
   const clearSearch = () => {
     if (operationPending) return;
@@ -103,7 +109,9 @@ export function OldSearchWorkspace({ session, onBusyChange, onReleasedByExport }
         <CardContent>
           <form onSubmit={onSubmit} className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             <F label="Source IP"><Input value={filters.srcIp} onChange={set("srcIp")} placeholder="e.g. 192.168.1.1" /></F>
+            <F label="Src. Port"><Input aria-label="Src. Port" type="number" min={0} max={65535} step={1} inputMode="numeric" value={filters.srcPort ?? ""} onChange={set("srcPort")} placeholder="e.g. 12345" /></F>
             <F label="Destination IP"><Input value={filters.dstIp} onChange={set("dstIp")} placeholder="e.g. 8.8.8.8" /></F>
+            <F label="Destination Port"><Input aria-label="Destination Port" type="number" min={0} max={65535} step={1} inputMode="numeric" value={filters.dstPort ?? ""} onChange={set("dstPort")} placeholder="e.g. 443" /></F>
             <F label="Source NAT IP"><Input value={filters.srcNatIp} onChange={set("srcNatIp")} placeholder="Translated Source" /></F>
             <F label="Destination NAT IP"><Input value={filters.dstNatIp} onChange={set("dstNatIp")} placeholder="Translated Dest" /></F>
             <F label="Time From"><Input type="time" value={filters.startTime} onChange={set("startTime")} /></F>

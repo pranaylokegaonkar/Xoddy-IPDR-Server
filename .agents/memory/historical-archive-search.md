@@ -33,6 +33,6 @@ Use flow **end time** for the archive-selection window and its exact timestamp b
 
 Keep archive discovery and preparation consistent with half-open **[start, end)** windows.
 
-**Why:** Including an archive beginning exactly at the requested end offers the following hour. Selecting those files can produce a completed but empty workspace despite records existing for the requested hour.
+**Why:** Including an archive beginning exactly at the requested end offers the following hour. Selecting those files can produce a completed but empty workspace despite records existing for the requested hour. The user confirmed archive search was working after the hour-window investigation; an empty workspace alone is not proof of lost archives.
 
 **How to apply:** Require archive start < requested end and archive end > requested start; include flow end timestamps >= start and < end. Do not rewrite source archives to change selection semantics.

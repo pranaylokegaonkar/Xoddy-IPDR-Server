@@ -1766,6 +1766,8 @@ components:
       properties:
         srcIp: { type: string }
         dstIp: { type: string }
+        srcPort: { type: integer, minimum: 0, maximum: 65535 }
+        dstPort: { type: integer, minimum: 0, maximum: 65535 }
         srcNatIp: { type: string }
         dstNatIp: { type: string }
         nasId: { type: integer }
@@ -1793,6 +1795,8 @@ components:
         format: { type: string, enum: [text, excel] }
         srcIp: { type: string }
         dstIp: { type: string }
+        srcPort: { type: integer, minimum: 0, maximum: 65535 }
+        dstPort: { type: integer, minimum: 0, maximum: 65535 }
         srcNatIp: { type: string }
         dstNatIp: { type: string }
         nasId: { type: integer }

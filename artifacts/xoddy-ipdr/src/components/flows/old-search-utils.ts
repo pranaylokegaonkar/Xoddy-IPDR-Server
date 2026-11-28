@@ -3,6 +3,8 @@ import type { FlowSearch, OldSearchSession } from "@workspace/api-client-react";
 export interface OldFilters {
   srcIp: string;
   dstIp: string;
+  srcPort: string;
+  dstPort: string;
   srcNatIp: string;
   dstNatIp: string;
   startTime: string;
@@ -10,7 +12,7 @@ export interface OldFilters {
 }
 
 export const emptyOldFilters: OldFilters = {
-  srcIp: "", dstIp: "", srcNatIp: "", dstNatIp: "",
+  srcIp: "", dstIp: "", srcPort: "", dstPort: "", srcNatIp: "", dstNatIp: "",
   startTime: "", endTime: "",
 };
 
@@ -18,6 +20,14 @@ export function filtersToPayload(f: OldFilters): Omit<FlowSearch, "page" | "page
   const p: Omit<FlowSearch, "page" | "pageSize"> = {};
   if (f.srcIp.trim()) p.srcIp = f.srcIp.trim();
   if (f.dstIp.trim()) p.dstIp = f.dstIp.trim();
+  for (const key of ["srcPort", "dstPort"] as const) {
+    const text = (f[key] ?? "").trim();
+    if (!text) continue;
+    const port = Number(text);
+    if (!/^\d+$/.test(text) || !Number.isInteger(port) || port < 0 || port > 65535)
+      throw new Error(`${key === "srcPort" ? "Source" : "Destination"} port must be a whole number from 0 to 65535.`);
+    p[key] = port;
+  }
   if (f.srcNatIp.trim()) p.srcNatIp = f.srcNatIp.trim();
   if (f.dstNatIp.trim()) p.dstNatIp = f.dstNatIp.trim();
   if (f.startTime) p.startTime = f.startTime;

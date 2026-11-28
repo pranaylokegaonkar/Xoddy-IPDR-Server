@@ -9,6 +9,16 @@
 export interface FlowSearch {
   srcIp?: string;
   dstIp?: string;
+  /**
+     * @minimum 0
+     * @maximum 65535
+     */
+  srcPort?: number;
+  /**
+     * @minimum 0
+     * @maximum 65535
+     */
+  dstPort?: number;
   srcNatIp?: string;
   dstNatIp?: string;
   nasId?: number;

@@ -100,6 +100,8 @@ export function matchesArchivedFlow(r: ArchivedFlow, f: FlowSearch): boolean {
     ? new Date(new Date(r.startTime).getTime() + 330 * 60000).toISOString().slice(0, 10) : "";
   return (!f.srcIp || r.srcIp === f.srcIp) &&
     (!f.dstIp || r.dstIp === f.dstIp) &&
+    (f.srcPort === undefined || r.srcPort === f.srcPort) &&
+    (f.dstPort === undefined || r.dstPort === f.dstPort) &&
     (!f.srcNatIp || r.srcNatIp === f.srcNatIp) &&
     (!f.dstNatIp || r.dstNatIp === f.dstNatIp) &&
     (f.nasId === undefined || r.nasId === f.nasId) &&
