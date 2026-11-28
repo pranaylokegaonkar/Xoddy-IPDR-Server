@@ -8,6 +8,145 @@
 import * as zod from 'zod';
 
 
+export const GetEmailSettingsResponse = zod.object({
+  "configured": zod.boolean(),
+  "config": zod.union([zod.object({
+  "provider": zod.enum(['gmail', 'custom']),
+  "host": zod.string(),
+  "port": zod.number(),
+  "security": zod.enum(['tls', 'starttls']),
+  "username": zod.string(),
+  "fromEmail": zod.string(),
+  "fromName": zod.string(),
+  "alertRecipients": zod.array(zod.string()),
+  "alertsEnabled": zod.boolean(),
+  "hasPassword": zod.boolean(),
+  "revision": zod.string(),
+  "savedAt": zod.string()
+}),zod.null()]),
+  "queue": zod.union([zod.object({
+  "pending": zod.number(),
+  "sending": zod.number(),
+  "sent": zod.number(),
+  "failed": zod.number(),
+  "unknown": zod.number(),
+  "cancelled": zod.number(),
+  "dropped": zod.number(),
+  "lastSentAt": zod.string().nullable(),
+  "lastFailure": zod.string().nullable(),
+  "recent": zod.array(zod.object({
+  "id": zod.string(),
+  "recipient": zod.string(),
+  "state": zod.string(),
+  "attempts": zod.number(),
+  "createdAt": zod.string(),
+  "lastError": zod.string().nullable()
+}))
+}),zod.null()]),
+  "queueError": zod.string().nullable(),
+  "lastTest": zod.union([zod.object({
+  "state": zod.enum(['accepted', 'failed', 'unknown']),
+  "message": zod.string(),
+  "checkedAt": zod.string()
+}),zod.null()]),
+  "sendingPaused": zod.boolean()
+})
+
+
+export const saveEmailSettingsBodyHostMax = 253;
+
+export const saveEmailSettingsBodyPortMax = 65535;
+
+export const saveEmailSettingsBodyUsernameMax = 254;
+
+export const saveEmailSettingsBodyPasswordMax = 1024;
+
+export const saveEmailSettingsBodyFromEmailMax = 254;
+
+export const saveEmailSettingsBodyFromNameMax = 100;
+
+export const saveEmailSettingsBodyAlertRecipientsItemMax = 254;
+
+export const saveEmailSettingsBodyAlertRecipientsMax = 20;
+
+
+
+export const SaveEmailSettingsBody = zod.object({
+  "provider": zod.enum(['gmail', 'custom']),
+  "host": zod.string().max(saveEmailSettingsBodyHostMax),
+  "port": zod.number().min(1).max(saveEmailSettingsBodyPortMax),
+  "security": zod.enum(['tls', 'starttls']),
+  "username": zod.string().max(saveEmailSettingsBodyUsernameMax),
+  "password": zod.string().max(saveEmailSettingsBodyPasswordMax).optional(),
+  "removePassword": zod.boolean().optional(),
+  "fromEmail": zod.string().max(saveEmailSettingsBodyFromEmailMax),
+  "fromName": zod.string().max(saveEmailSettingsBodyFromNameMax),
+  "alertRecipients": zod.array(zod.string().max(saveEmailSettingsBodyAlertRecipientsItemMax)).max(saveEmailSettingsBodyAlertRecipientsMax),
+  "alertsEnabled": zod.boolean()
+})
+
+export const SaveEmailSettingsResponse = zod.object({
+  "configured": zod.boolean(),
+  "config": zod.union([zod.object({
+  "provider": zod.enum(['gmail', 'custom']),
+  "host": zod.string(),
+  "port": zod.number(),
+  "security": zod.enum(['tls', 'starttls']),
+  "username": zod.string(),
+  "fromEmail": zod.string(),
+  "fromName": zod.string(),
+  "alertRecipients": zod.array(zod.string()),
+  "alertsEnabled": zod.boolean(),
+  "hasPassword": zod.boolean(),
+  "revision": zod.string(),
+  "savedAt": zod.string()
+}),zod.null()]),
+  "queue": zod.union([zod.object({
+  "pending": zod.number(),
+  "sending": zod.number(),
+  "sent": zod.number(),
+  "failed": zod.number(),
+  "unknown": zod.number(),
+  "cancelled": zod.number(),
+  "dropped": zod.number(),
+  "lastSentAt": zod.string().nullable(),
+  "lastFailure": zod.string().nullable(),
+  "recent": zod.array(zod.object({
+  "id": zod.string(),
+  "recipient": zod.string(),
+  "state": zod.string(),
+  "attempts": zod.number(),
+  "createdAt": zod.string(),
+  "lastError": zod.string().nullable()
+}))
+}),zod.null()]),
+  "queueError": zod.string().nullable(),
+  "lastTest": zod.union([zod.object({
+  "state": zod.enum(['accepted', 'failed', 'unknown']),
+  "message": zod.string(),
+  "checkedAt": zod.string()
+}),zod.null()]),
+  "sendingPaused": zod.boolean()
+})
+
+
+export const sendEmailTestBodyRecipientMax = 254;
+
+
+
+export const SendEmailTestBody = zod.object({
+  "confirm": zod.literal(true),
+  "recipient": zod.string().max(sendEmailTestBodyRecipientMax),
+  "revision": zod.string().uuid()
+})
+
+export const SendEmailTestResponse = zod.object({
+  "state": zod.enum(['accepted', 'failed', 'unknown']),
+  "message": zod.string(),
+  "checkedAt": zod.string()
+})
+
+
 export const GetSslDomainSettingsResponse = zod.object({
   "configured": zod.boolean(),
   "config": zod.union([zod.object({

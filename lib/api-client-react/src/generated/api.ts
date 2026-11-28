@@ -41,6 +41,10 @@ import type {
   DeleteArchivesInput,
   DeleteResult,
   DeletionStarted,
+  EmailSettingsInput,
+  EmailSettingsStatus,
+  EmailTestInput,
+  EmailTestResult,
   EmptyFlowStorageInput,
   EmptyFlowStorageResult,
   Error,
@@ -89,6 +93,207 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+
+export const getGetEmailSettingsUrl = () => {
+
+
+
+
+  return `/api/settings/email`
+}
+
+export const getEmailSettings = async ( options?: RequestInit): Promise<EmailSettingsStatus> => {
+
+  return customFetch<EmailSettingsStatus>(getGetEmailSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEmailSettingsQueryKey = () => {
+    return [
+    `/api/settings/email`
+    ] as const;
+    }
+
+
+export const getGetEmailSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getEmailSettings>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEmailSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEmailSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEmailSettings>>> = ({ signal }) => getEmailSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEmailSettings>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetEmailSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getEmailSettings>>>
+export type GetEmailSettingsQueryError = ErrorType<void>
+
+
+
+export function useGetEmailSettings<TData = Awaited<ReturnType<typeof getEmailSettings>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEmailSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetEmailSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getSaveEmailSettingsUrl = () => {
+
+
+
+
+  return `/api/settings/email`
+}
+
+export const saveEmailSettings = async (emailSettingsInput: EmailSettingsInput, options?: RequestInit): Promise<EmailSettingsStatus> => {
+
+  return customFetch<EmailSettingsStatus>(getSaveEmailSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      emailSettingsInput,)
+  }
+);}
+
+
+
+
+export const getSaveEmailSettingsMutationOptions = <TError = ErrorType<Error | void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveEmailSettings>>, TError,{data: BodyType<EmailSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveEmailSettings>>, TError,{data: BodyType<EmailSettingsInput>}, TContext> => {
+
+const mutationKey = ['saveEmailSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveEmailSettings>>, {data: BodyType<EmailSettingsInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveEmailSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveEmailSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof saveEmailSettings>>>
+    export type SaveEmailSettingsMutationBody = BodyType<EmailSettingsInput>
+    export type SaveEmailSettingsMutationError = ErrorType<Error | void>
+
+    export const useSaveEmailSettings = <TError = ErrorType<Error | void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveEmailSettings>>, TError,{data: BodyType<EmailSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveEmailSettings>>,
+        TError,
+        {data: BodyType<EmailSettingsInput>},
+        TContext
+      > => {
+      return useMutation(getSaveEmailSettingsMutationOptions(options));
+    }
+
+export const getSendEmailTestUrl = () => {
+
+
+
+
+  return `/api/settings/email/test`
+}
+
+export const sendEmailTest = async (emailTestInput: EmailTestInput, options?: RequestInit): Promise<EmailTestResult> => {
+
+  return customFetch<EmailTestResult>(getSendEmailTestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      emailTestInput,)
+  }
+);}
+
+
+
+
+export const getSendEmailTestMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendEmailTest>>, TError,{data: BodyType<EmailTestInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendEmailTest>>, TError,{data: BodyType<EmailTestInput>}, TContext> => {
+
+const mutationKey = ['sendEmailTest'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendEmailTest>>, {data: BodyType<EmailTestInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  sendEmailTest(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendEmailTestMutationResult = NonNullable<Awaited<ReturnType<typeof sendEmailTest>>>
+    export type SendEmailTestMutationBody = BodyType<EmailTestInput>
+    export type SendEmailTestMutationError = ErrorType<void>
+
+    export const useSendEmailTest = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendEmailTest>>, TError,{data: BodyType<EmailTestInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendEmailTest>>,
+        TError,
+        {data: BodyType<EmailTestInput>},
+        TContext
+      > => {
+      return useMutation(getSendEmailTestMutationOptions(options));
+    }
 
 export const getGetSslDomainSettingsUrl = () => {
 

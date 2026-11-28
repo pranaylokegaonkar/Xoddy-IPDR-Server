@@ -35,6 +35,7 @@ export function createSslDomainRouter(service = sslSettings, audit = recordAudit
     const parsed = SaveSslDomainSettingsBody.safeParse(req.body);
     if (!parsed.success) { res.status(400).json({ error: "Provide a valid hostname, certificate mode and bounded PEM files." }); return; }
     const localTunnel = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "") &&
+      ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip ?? "") &&
       ["localhost", "127.0.0.1", "[::1]"].includes(req.hostname);
     if (parsed.data.privateKeyPem && !req.secure && !localTunnel) {
       res.status(400).json({ error: "Private keys must be uploaded over HTTPS or a localhost SSH tunnel, not a public HTTP connection." }); return;

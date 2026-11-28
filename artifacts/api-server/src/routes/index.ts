@@ -14,6 +14,7 @@ import oldSearchRouter from "./old-search";
 import archiveUploadRouter from "./archive-upload";
 import storageMaintenanceRouter from "./storage-maintenance";
 import sslDomainRouter from "./ssl-domain";
+import emailRouter from "./email";
 
 const router: IRouter = Router();
 
@@ -29,6 +30,7 @@ router.use(auditRouter);
 router.use(dashboardRouter);
 router.use(storageMaintenanceRouter);
 router.use(sslDomainRouter);
+router.use(emailRouter);
 router.use(usersRouter);
 router.use(nasRouter);
 router.use(flowsRouter);

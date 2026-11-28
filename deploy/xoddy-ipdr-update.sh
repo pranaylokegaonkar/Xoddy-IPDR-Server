@@ -119,7 +119,7 @@ if [[ "$state_dir" != /* ]]; then
   exit 1
 fi
 install -d -o "$service_user" -g "$service_group" -m 0700 "$state_dir"
-for directory in collector staging routing archives direct-manifests archive-offloads pending-deletions; do
+for directory in collector staging routing archives direct-manifests archive-offloads pending-deletions email; do
   install -d -o "$service_user" -g "$service_group" -m 0700 "$state_dir/$directory"
 done
 runuser -u "$service_user" -- test -w "$state_dir"

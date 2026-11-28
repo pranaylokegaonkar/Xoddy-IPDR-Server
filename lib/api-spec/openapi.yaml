@@ -27,6 +27,53 @@ tags:
   - name: archives
     description: Compressed flow record archives
 paths:
+  /settings/email:
+    get:
+      operationId: getEmailSettings
+      responses:
+        "200":
+          description: Admin-only masked SMTP settings and delivery status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailSettingsStatus" }
+        "403": { description: Administrator required }
+    put:
+      operationId: saveEmailSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailSettingsInput" }
+      responses:
+        "200":
+          description: Saved without sending mail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailSettingsStatus" }
+        "400":
+          description: Invalid settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { description: Administrator required }
+  /settings/email/test:
+    post:
+      operationId: sendEmailTest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailTestInput" }
+      responses:
+        "200":
+          description: Test result; SMTP acceptance is not inbox delivery
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailTestResult" }
+        "400": { description: Invalid request }
+        "409": { description: Settings changed or sending is busy }
+        "429": { description: Test email cooldown }
+        "403": { description: Administrator required }
   /settings/ssl-domain:
     get:
       operationId: getSslDomainSettings
@@ -1081,6 +1128,102 @@ components:
       schema:
         type: integer
   schemas:
+    EmailSettingsInput:
+      type: object
+      additionalProperties: false
+      required: [provider, host, port, security, username, fromEmail, fromName, alertRecipients, alertsEnabled]
+      properties:
+        provider: { type: string, enum: [gmail, custom] }
+        host: { type: string, maxLength: 253 }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        security: { type: string, enum: [tls, starttls] }
+        username: { type: string, maxLength: 254 }
+        password: { type: string, maxLength: 1024 }
+        removePassword: { type: boolean }
+        fromEmail: { type: string, maxLength: 254 }
+        fromName: { type: string, maxLength: 100 }
+        alertRecipients:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 254 }
+        alertsEnabled: { type: boolean }
+    EmailSettingsConfig:
+      type: object
+      required: [provider, host, port, security, username, fromEmail, fromName, alertRecipients, alertsEnabled, hasPassword, revision, savedAt]
+      properties:
+        provider: { type: string, enum: [gmail, custom] }
+        host: { type: string }
+        port: { type: integer }
+        security: { type: string, enum: [tls, starttls] }
+        username: { type: string }
+        fromEmail: { type: string }
+        fromName: { type: string }
+        alertRecipients:
+          type: array
+          items: { type: string }
+        alertsEnabled: { type: boolean }
+        hasPassword: { type: boolean }
+        revision: { type: string }
+        savedAt: { type: string }
+    EmailTestInput:
+      type: object
+      required: [confirm, recipient, revision]
+      properties:
+        confirm: { type: boolean, enum: [true] }
+        recipient: { type: string, maxLength: 254 }
+        revision: { type: string, format: uuid }
+    EmailTestResult:
+      type: object
+      required: [state, message, checkedAt]
+      properties:
+        state: { type: string, enum: [accepted, failed, unknown] }
+        message: { type: string }
+        checkedAt: { type: string }
+    EmailDelivery:
+      type: object
+      required: [id, recipient, state, attempts, createdAt, lastError]
+      properties:
+        id: { type: string }
+        recipient: { type: string }
+        state: { type: string }
+        attempts: { type: integer }
+        createdAt: { type: string }
+        lastError: { type: ["string", "null"] }
+    EmailQueueStatus:
+      type: object
+      required: [pending, sending, sent, failed, unknown, cancelled, dropped, lastSentAt, lastFailure, recent]
+      properties:
+        pending: { type: integer }
+        sending: { type: integer }
+        sent: { type: integer }
+        failed: { type: integer }
+        unknown: { type: integer }
+        cancelled: { type: integer }
+        dropped: { type: integer }
+        lastSentAt: { type: ["string", "null"] }
+        lastFailure: { type: ["string", "null"] }
+        recent:
+          type: array
+          items: { $ref: "#/components/schemas/EmailDelivery" }
+    EmailSettingsStatus:
+      type: object
+      required: [configured, config, queue, queueError, lastTest, sendingPaused]
+      properties:
+        configured: { type: boolean }
+        config:
+          anyOf:
+            - $ref: "#/components/schemas/EmailSettingsConfig"
+            - type: "null"
+        queue:
+          anyOf:
+            - $ref: "#/components/schemas/EmailQueueStatus"
+            - type: "null"
+        queueError: { type: ["string", "null"] }
+        lastTest:
+          anyOf:
+            - $ref: "#/components/schemas/EmailTestResult"
+            - type: "null"
+        sendingPaused: { type: boolean }
     SslDomainInput:
       type: object
       additionalProperties: false

@@ -113,7 +113,7 @@ function SslDomainSettings() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const query = useGetSslDomainSettings({ query: { queryKey: getGetSslDomainSettingsQueryKey(), enabled: true } });
-  const save = useSaveSslDomainSettings();
+  const save = useSaveSslDomainSettings({ mutation: { gcTime: 0, retry: false } });
   const apply = useApplySslDomainSettings();
   const disable = useDisableSslDomainSettings();
 

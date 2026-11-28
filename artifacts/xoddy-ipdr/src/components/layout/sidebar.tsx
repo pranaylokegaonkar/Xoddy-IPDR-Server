@@ -20,7 +20,7 @@ import {
   useSidebar
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
-import { Activity, Archive, Bell, FileClock, Lock, LayoutDashboard, LogOut, ScrollText, Search, Server, Users } from "lucide-react";
+import { Activity, Archive, Bell, FileClock, Lock, LayoutDashboard, LogOut, Mail, ScrollText, Search, Server, Users } from "lucide-react";
 import { useCurrentUser } from "@/lib/auth";
 
 function initials(name: string): string {
@@ -58,7 +58,8 @@ export function AppSidebar() {
   ];
 
   const apiItems = [
-    { title: "SSL & Domain", href: "/api-settings/ssl-domain", icon: Lock },
+    { title: "SSL & Domain", href: "/api-settings/ssl-domain", icon: Lock, testId: "link-ssl-domain" },
+    { title: "Email", href: "/api-settings/email", icon: Mail, testId: "link-email" },
   ];
 
   return (
@@ -119,7 +120,7 @@ export function AppSidebar() {
                         tooltip={item.title}
                         className={`h-9 px-3 ${isActive ? 'bg-primary text-primary-foreground' : 'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}`}
                       >
-                        <Link href={item.href} className="flex items-center gap-3" data-testid="link-ssl-domain">
+                        <Link href={item.href} className="flex items-center gap-3" data-testid={item.testId}>
                           <item.icon className="size-4" />
                           <span className="font-medium text-sm">{item.title}</span>
                         </Link>

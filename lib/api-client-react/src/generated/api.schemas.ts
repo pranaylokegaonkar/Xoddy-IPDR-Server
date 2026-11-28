@@ -5,6 +5,134 @@
  * Xoddy IPDR Server API - MikroTik Traffic Flow (NetFlow/IPFIX) collector
  * OpenAPI spec version: 0.1.0
  */
+export type EmailSettingsInputProvider = typeof EmailSettingsInputProvider[keyof typeof EmailSettingsInputProvider];
+
+
+export const EmailSettingsInputProvider = {
+  gmail: 'gmail',
+  custom: 'custom',
+} as const;
+
+export type EmailSettingsInputSecurity = typeof EmailSettingsInputSecurity[keyof typeof EmailSettingsInputSecurity];
+
+
+export const EmailSettingsInputSecurity = {
+  tls: 'tls',
+  starttls: 'starttls',
+} as const;
+
+export interface EmailSettingsInput {
+  provider: EmailSettingsInputProvider;
+  /** @maxLength 253 */
+  host: string;
+  /**
+     * @minimum 1
+     * @maximum 65535
+     */
+  port: number;
+  security: EmailSettingsInputSecurity;
+  /** @maxLength 254 */
+  username: string;
+  /** @maxLength 1024 */
+  password?: string;
+  removePassword?: boolean;
+  /** @maxLength 254 */
+  fromEmail: string;
+  /** @maxLength 100 */
+  fromName: string;
+  /** @maxItems 20 */
+  alertRecipients: string[];
+  alertsEnabled: boolean;
+}
+
+export type EmailSettingsConfigProvider = typeof EmailSettingsConfigProvider[keyof typeof EmailSettingsConfigProvider];
+
+
+export const EmailSettingsConfigProvider = {
+  gmail: 'gmail',
+  custom: 'custom',
+} as const;
+
+export type EmailSettingsConfigSecurity = typeof EmailSettingsConfigSecurity[keyof typeof EmailSettingsConfigSecurity];
+
+
+export const EmailSettingsConfigSecurity = {
+  tls: 'tls',
+  starttls: 'starttls',
+} as const;
+
+export interface EmailSettingsConfig {
+  provider: EmailSettingsConfigProvider;
+  host: string;
+  port: number;
+  security: EmailSettingsConfigSecurity;
+  username: string;
+  fromEmail: string;
+  fromName: string;
+  alertRecipients: string[];
+  alertsEnabled: boolean;
+  hasPassword: boolean;
+  revision: string;
+  savedAt: string;
+}
+
+export interface EmailTestInput {
+  confirm: true;
+  /** @maxLength 254 */
+  recipient: string;
+  revision: string;
+}
+
+export type EmailTestResultState = typeof EmailTestResultState[keyof typeof EmailTestResultState];
+
+
+export const EmailTestResultState = {
+  accepted: 'accepted',
+  failed: 'failed',
+  unknown: 'unknown',
+} as const;
+
+export interface EmailTestResult {
+  state: EmailTestResultState;
+  message: string;
+  checkedAt: string;
+}
+
+export interface EmailDelivery {
+  id: string;
+  recipient: string;
+  state: string;
+  attempts: number;
+  createdAt: string;
+  /** @nullable */
+  lastError: string | null;
+}
+
+export interface EmailQueueStatus {
+  pending: number;
+  sending: number;
+  sent: number;
+  failed: number;
+  unknown: number;
+  cancelled: number;
+  dropped: number;
+  /** @nullable */
+  lastSentAt: string | null;
+  /** @nullable */
+  lastFailure: string | null;
+  recent: EmailDelivery[];
+}
+
+export interface EmailSettingsStatus {
+  configured: boolean;
+  config: EmailSettingsConfig | null;
+  queue: EmailQueueStatus | null;
+  /** @nullable */
+  queueError: string | null;
+  lastTest: EmailTestResult | null;
+  sendingPaused: boolean;
+}
+
 export type SslDomainInputCertificateType = typeof SslDomainInputCertificateType[keyof typeof SslDomainInputCertificateType];
 
 

@@ -1,5 +1,12 @@
 # Replit → GitHub → Ubuntu update
 
+## Email and system alerts
+
+See [Email settings and system alerts](EMAIL.md) for Gmail/custom SMTP setup,
+private credential storage, explicit test sends, bounded delivery retries and
+development sending controls. Saving settings sends no test email; alerts
+default to off.
+
 ## SSL and Domain settings
 
 Administrators can open **API → SSL & Domain** to validate and save an existing

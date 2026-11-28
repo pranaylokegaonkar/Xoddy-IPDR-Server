@@ -8,3 +8,5 @@ export * from "./archive-logs";
 export * from "./user-sessions";
 export * from "./collector-receipts";
 export * from "./direct-archive-receipts";
+export * from "./email-deliveries";
+export * from "./email-delivery-state";

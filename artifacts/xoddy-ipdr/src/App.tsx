@@ -18,6 +18,7 @@ import Notifications from "@/pages/notifications";
 import Archives from "@/pages/archives";
 import TopTalkers from "@/pages/top-talkers";
 import SslDomain from "@/pages/ssl-domain";
+import EmailSettings from "@/pages/email-settings";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -42,6 +43,7 @@ function Router() {
         <Route path="/archives" component={Archives} />
         <Route path="/top-talkers" component={TopTalkers} />
         <Route path="/api-settings/ssl-domain" component={SslDomain} />
+        <Route path="/api-settings/email" component={EmailSettings} />
         <Route component={NotFound} />
       </Switch>
     </Shell>

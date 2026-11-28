@@ -19,6 +19,8 @@ import {
 import { deleteExpiredArchivedFlowRows } from "./flow-retention";
 import { archiveStagedHours, getDirectArchiveStatus } from "./direct-archive";
 import { startPipelineMetrics, refreshPipelineMetrics } from "./pipeline-metrics";
+import { createSystemNotification } from "./system-notification";
+import { startEmailWorker } from "./email-worker";
 
 const COMPRESSION_INTERVAL_MS = 1000 * 60;
 const LEGACY_CLEANUP_INTERVAL_MS = 1000 * 60 * 15;
@@ -409,7 +411,7 @@ export async function checkRecordGeneration(): Promise<void> {
       );
     if (existing) continue;
 
-    await db.insert(notificationsTable).values({
+    await createSystemNotification({
       type: "no_records",
       severity: "warning",
       title: `No records from ${nas.name}`,
@@ -449,6 +451,7 @@ async function hasCompressibleBacklog(): Promise<boolean> {
 
 export function startJobs(): void {
   startPipelineMetrics();
+  startEmailWorker();
   // Direct staging does not need a database aggregate to discover closed hours.
   // A short poll recovers closed windows even on frequently restarted hosts.
   const runDirect = () => void archiveStagedHours().then(async results => {
