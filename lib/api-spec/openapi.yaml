@@ -1296,8 +1296,8 @@ components:
       type: object
       required: [startAt, endAt]
       properties:
-        startAt: { type: string, format: date-time }
-        endAt: { type: string, format: date-time }
+        startAt: { type: string, format: date-time, description: Inclusive lower bound for flow end timestamps. }
+        endAt: { type: string, format: date-time, description: Exclusive upper bound; must be strictly after startAt. }
         nasId: { type: integer, minimum: 1 }
     ArchiveWorkspaceInput:
       allOf:

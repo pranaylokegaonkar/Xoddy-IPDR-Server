@@ -3,15 +3,15 @@ name: Historical archive search
 description: User-requested separation between existing flow searches and temporary searches of archived data
 ---
 
-**Old Search** searches isolated temporary copies of explicitly selected archives. Never restore historical records into the live flow table merely to search them. Current Day Search was explicitly removed at the user's request.
+**Search Flow** searches isolated temporary copies of explicitly selected archives. Never restore historical records into the live flow table merely to search them. Current Day Search was explicitly removed at the user's request.
 
 **Why:** The user needs historical searches after original-flow retention cleanup, without permanently rebuilding the large live table or slowing collection.
 
 **How to apply:** Temporary-workspace release and expiry remove only temporary data, never the original archives. Selected archives must remain protected against deletion for the workspace's lifetime.
 
-Keep **Old Search** underneath **Search Flows** in the navigation panel.
+Use the single **Search Flow** navigation entry, not a separate **Old Search** submenu.
 
-**Why:** The user confirmed “yes remove current day search & delete live data after archive.”
+**Why:** After removing Current Day Search, the user explicitly requested “mearge Old Search to Search Flow, show Search Flow not Old”.
 
 **How to apply:** Do not reintroduce live table search when revising collection or archive search.
 
@@ -30,3 +30,9 @@ Use flow **end time** for the archive-selection window and its exact timestamp b
 **Why:** Archives are bucketed by end time; using start time to select archive windows can omit the required files.
 
 **How to apply:** Keep archive-window selection separate from the additional Filter Criteria used inside a prepared workspace. Do not treat a browser export request as proof that a file was saved; confirm release from workspace status.
+
+Keep archive discovery and preparation consistent with half-open **[start, end)** windows.
+
+**Why:** Including an archive beginning exactly at the requested end offers the following hour. Selecting those files can produce a completed but empty workspace despite records existing for the requested hour.
+
+**How to apply:** Require archive start < requested end and archive end > requested start; include flow end timestamps >= start and < end. Do not rewrite source archives to change selection semantics.

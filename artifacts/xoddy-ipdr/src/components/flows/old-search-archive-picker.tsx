@@ -98,7 +98,8 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
           <CardDescription className="text-xs max-w-3xl">
             Matching uses each flow's <span className="font-medium text-foreground">end time</span>. Archives are
             listed when their window overlaps your range, and the temporary workspace keeps only flows whose end
-            time falls inside it. A flow that started before your start but ended inside it is included.
+            time falls inside it (start inclusive, end exclusive). For 22:00–23:00, files beginning at 23:00
+            are excluded. A flow that started before your start but ended inside it is included.
           </CardDescription>
           </div>
         </CardHeader>

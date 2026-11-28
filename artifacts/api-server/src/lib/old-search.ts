@@ -6,7 +6,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { createInterface } from "node:readline";
 import { setImmediate as yieldToCollector } from "node:timers/promises";
-import { and, desc, eq, inArray, isNotNull, lte, gt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lt, gt, sql } from "drizzle-orm";
 import { db, pool, flowArchivesTable, nasDevicesTable } from "@workspace/db";
 import type { ArchiveRangeInput, ArchiveWorkspaceInput, OldSearchSession, FlowSearch } from "@workspace/api-zod";
 import { ARCHIVE_LOCK_NAMESPACE } from "./archive-locks";
@@ -45,16 +45,18 @@ const snapshot = (s: Workspace): OldSearchSession => ({ ...s.status, archiveIds:
 
 export function validateArchiveRange(input: ArchiveRangeInput) {
   const from = new Date(input.startAt), to = new Date(input.endAt);
-  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from > to)
-    throw new OldSearchError("Provide valid start and end timestamps with start on or before end.");
+  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from >= to)
+    throw new OldSearchError("Provide valid start and end timestamps with start before end.");
   if (input.nasId !== undefined && (!Number.isInteger(input.nasId) || input.nasId < 1 || input.nasId > 2147483647))
     throw new OldSearchError("Invalid NAS device.");
   return { from, to };
 }
-function rangeWhere(input: ArchiveRangeInput) {
+export function archiveRangeWhere(input: ArchiveRangeInput) {
   const { from, to } = validateArchiveRange(input);
   return and(
-    lte(flowArchivesTable.periodStart, to),
+    // Both archive buckets and requested windows are [start, end). Including
+    // an archive starting exactly at 'to' offers the following hour instead.
+    lt(flowArchivesTable.periodStart, to),
     gt(flowArchivesTable.periodEnd, from),
     // Null NAS means a legacy archive may bundle multiple devices.
     input.nasId === undefined ? undefined :
@@ -69,7 +71,7 @@ const metadata = {
   periodEnd: flowArchivesTable.periodEnd, createdAt: flowArchivesTable.createdAt,
 };
 export async function findOldArchives(input: ArchiveRangeInput) {
-  const rows = await db.select(metadata).from(flowArchivesTable).where(rangeWhere(input))
+  const rows = await db.select(metadata).from(flowArchivesTable).where(archiveRangeWhere(input))
     .orderBy(desc(flowArchivesTable.periodStart), desc(flowArchivesTable.id)).limit(501);
   if (rows.length > 500) throw new OldSearchError("More than 500 archives match. Narrow the date/time range or choose a NAS.");
   return rows.map(serializeArchive);
@@ -140,7 +142,7 @@ export async function prepareOldSession(owner: number, input: ArchiveWorkspaceIn
     if (locks.rows.some((r) => !r.locked))
       throw new OldSearchError("A selected archive is being deleted. Refresh the archive list and try again.", 409);
     const rows = await db.select(metadata).from(flowArchivesTable)
-      .where(and(inArray(flowArchivesTable.id, ids), rangeWhere(input)))
+      .where(and(inArray(flowArchivesTable.id, ids), archiveRangeWhere(input)))
       .orderBy(desc(flowArchivesTable.periodStart), desc(flowArchivesTable.id));
     if (rows.length !== ids.length) throw new OldSearchError("A selected archive no longer exists or is outside the chosen date/NAS range. Find archives again.", 409);
     const estimate = rows.reduce((n, r) => n + r.originalBytes, 0);
@@ -217,7 +219,7 @@ export async function prepareOldSession(owner: number, input: ArchiveWorkspaceIn
               s.status.progressPercent = Math.min(99, Math.floor(s.status.scannedRecords / Math.max(1, sourceRecords) * 100));
             if (s.status.scannedRecords > MAX_RECORDS) throw new Error("Selection exceeds 1,000,000 source records. Prepare fewer archives.");
             const end = Date.parse(row.endTime);
-            if (end < from || end > to || (input.nasId !== undefined && row.nasId !== input.nasId) || seen.has(row.id)) return;
+            if (end < from || end >= to || (input.nasId !== undefined && row.nasId !== input.nasId) || seen.has(row.id)) return;
             seen.add(row.id);
             const line = JSON.stringify(row) + "\n";
             const bytes = Buffer.byteLength(line);

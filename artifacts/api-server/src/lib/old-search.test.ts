@@ -20,7 +20,8 @@ const row = (id: number, endTime = "2026-10-28T01:00:00Z") => ({
   startTime: "2026-10-28T00:59:00Z", endTime, flowDate: "2026-10-28",
 });
 const range = { startAt: new Date("2026-10-28T00:00:00Z"), endAt: new Date("2026-10-28T02:00:00Z") };
-function fixtures(t: TestContext, groups: ReturnType<typeof row>[][], expandedBytes?: number) {
+type FixtureFlow = Omit<ReturnType<typeof row>, "id"> & { id: number | string };
+function fixtures(t: TestContext, groups: FixtureFlow[][], expandedBytes?: number) {
   const clients: (EventEmitter & { released: boolean; query: () => Promise<unknown>; release: () => void })[] = [];
   t.mock.method(pool, "connect", (async () => {
     const c = Object.assign(new EventEmitter(), {
@@ -89,6 +90,28 @@ test("temporary preparation filters exact range/NAS, deduplicates, paginates, is
   assert.equal((await oldSessionStatus(101, initial.id)).state, "released");
   assert.deepEqual(await releaseOldSession(101, initial.id), { released: true });
   await assert.rejects(useOldWorkspace(101, initial.id, async () => {}), /not ready/);
+});
+test("IST hourly workspace includes its start and excludes its end, including direct-archive string IDs", async (t) => {
+  const stringId = (index: number) => `11111111-1111-4111-8111-111111111111:${index}`;
+  const rows = [
+    { ...row(1), id: stringId(1), startTime: "2026-11-27T16:20:00Z", endTime: "2026-11-27T16:29:59.999Z" },
+    { ...row(2), id: stringId(2), startTime: "2026-11-27T16:20:00Z", endTime: "2026-11-27T16:30:00Z" },
+    { ...row(3), id: stringId(3), startTime: "2026-11-27T17:00:00Z", endTime: "2026-11-27T17:29:59.999Z" },
+    { ...row(4), id: stringId(4), startTime: "2026-11-27T17:00:00Z", endTime: "2026-11-27T17:30:00Z" },
+  ];
+  fixtures(t, [rows]);
+  const session = await prepareOldSession(111, {
+    startAt: new Date("2026-11-27T22:00:00+05:30"), endAt: new Date("2026-11-27T23:00:00+05:30"),
+    nasId: 7, archiveIds: [1],
+  });
+  try {
+    const status = await ready(111, session.id);
+    assert.equal(status.scannedRecords, 4);
+    assert.equal(status.recordCount, 2);
+    const result = await useOldWorkspace(111, session.id, workspace => scanOldWorkspace(workspace, {}));
+    assert.deepEqual(result.records.map(record => record.id), [stringId(2), stringId(3)]);
+  } finally { await releaseOldSession(111, session.id); }
+  assert.throws(() => validateArchiveRange({ startAt: range.startAt, endAt: range.startAt }), /start before end/);
 });
 test("preparation can be cancelled, oversized selection is rejected and protection loss removes workspace", async (t) => {
   const clients = fixtures(t, [[row(11)]]);

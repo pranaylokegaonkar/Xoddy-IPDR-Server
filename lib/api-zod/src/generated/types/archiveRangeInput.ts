@@ -7,7 +7,9 @@
  */
 
 export interface ArchiveRangeInput {
+  /** Inclusive lower bound for flow end timestamps. */
   startAt: Date;
+  /** Exclusive upper bound; must be strictly after startAt. */
   endAt: Date;
   /** @minimum 1 */
   nasId?: number;

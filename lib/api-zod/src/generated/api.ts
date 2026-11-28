@@ -305,8 +305,8 @@ export const DisableSslDomainSettingsResponse = zod.object({
 
 
 export const FindOldSearchArchivesBody = zod.object({
-  "startAt": zod.coerce.date(),
-  "endAt": zod.coerce.date(),
+  "startAt": zod.coerce.date().describe('Inclusive lower bound for flow end timestamps.'),
+  "endAt": zod.coerce.date().describe('Exclusive upper bound; must be strictly after startAt.'),
   "nasId": zod.number().min(1).optional()
 })
 
@@ -356,8 +356,8 @@ export const prepareOldSearchSessionBodyTwoArchiveIdsMax = 100;
 
 
 export const PrepareOldSearchSessionBody = zod.object({
-  "startAt": zod.coerce.date(),
-  "endAt": zod.coerce.date(),
+  "startAt": zod.coerce.date().describe('Inclusive lower bound for flow end timestamps.'),
+  "endAt": zod.coerce.date().describe('Exclusive upper bound; must be strictly after startAt.'),
   "nasId": zod.number().min(1).optional()
 }).and(zod.object({
   "archiveIds": zod.array(zod.number().min(1)).min(1).max(prepareOldSearchSessionBodyTwoArchiveIdsMax)

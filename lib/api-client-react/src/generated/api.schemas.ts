@@ -217,7 +217,9 @@ export interface SslDomainStatus {
 }
 
 export interface ArchiveRangeInput {
+  /** Inclusive lower bound for flow end timestamps. */
   startAt: string;
+  /** Exclusive upper bound; must be strictly after startAt. */
   endAt: string;
   /** @minimum 1 */
   nasId?: number;
