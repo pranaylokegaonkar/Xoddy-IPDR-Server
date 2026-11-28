@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   useSearchOldSearchSession, useExportOldSearchSession,
-  useGetArchiveNasOptions, getGetArchiveNasOptionsQueryKey,
   type OldSearchSession, type FlowSearch,
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FileSpreadsheet, FileText, Loader2, Search, RotateCcw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -38,9 +36,6 @@ export function OldSearchWorkspace({ session, onBusyChange, onReleasedByExport }
   const exporter = useExportOldSearchSession();
   const operationPending = search.isPending || exporter.isPending;
   useEffect(() => { onBusyChange(operationPending); }, [operationPending, onBusyChange]);
-  const { data: nasOptions } = useGetArchiveNasOptions({
-    query: { queryKey: getGetArchiveNasOptionsQueryKey(), staleTime: 30000 },
-  });
 
   const run = (criteria: Applied, p: number) => {
     if (operationPending) return;
@@ -96,7 +91,7 @@ export function OldSearchWorkspace({ session, onBusyChange, onReleasedByExport }
           <div className="space-y-1.5">
           <CardTitle className="text-lg">Filter Criteria</CardTitle>
           <CardDescription className="text-xs">
-            Date and time filters apply daily in IST and narrow within the workspace window; the window itself is always enforced.
+            Search uses the NAS and date range selected when preparing this workspace. Optional time filters apply daily in IST within that window.
             Exports retain the original stored flow dates and UTC ISO timestamps.
           </CardDescription>
           </div>
@@ -106,22 +101,11 @@ export function OldSearchWorkspace({ session, onBusyChange, onReleasedByExport }
           </Button>
         </CardHeader>
         <CardContent>
-          <form onSubmit={onSubmit} className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+          <form onSubmit={onSubmit} className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             <F label="Source IP"><Input value={filters.srcIp} onChange={set("srcIp")} placeholder="e.g. 192.168.1.1" /></F>
             <F label="Destination IP"><Input value={filters.dstIp} onChange={set("dstIp")} placeholder="e.g. 8.8.8.8" /></F>
             <F label="Source NAT IP"><Input value={filters.srcNatIp} onChange={set("srcNatIp")} placeholder="Translated Source" /></F>
             <F label="Destination NAT IP"><Input value={filters.dstNatIp} onChange={set("dstNatIp")} placeholder="Translated Dest" /></F>
-            <F label="NAS Device">
-              <Select value={filters.nasId} onValueChange={(v) => setFilters({ ...filters, nasId: v })}>
-                <SelectTrigger><SelectValue placeholder="All Devices" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Devices</SelectItem>
-                  {nasOptions?.map((n) => <SelectItem key={n.id} value={String(n.id)}>{n.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </F>
-            <F label="Date From"><Input type="date" value={filters.dateFrom} onChange={set("dateFrom")} /></F>
-            <F label="Date To"><Input type="date" value={filters.dateTo} onChange={set("dateTo")} /></F>
             <F label="Time From"><Input type="time" value={filters.startTime} onChange={set("startTime")} /></F>
             <F label="Time To"><Input type="time" value={filters.endTime} onChange={set("endTime")} /></F>
             <div className="flex items-end">

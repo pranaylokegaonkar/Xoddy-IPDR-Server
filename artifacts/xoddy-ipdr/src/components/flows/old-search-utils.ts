@@ -5,16 +5,13 @@ export interface OldFilters {
   dstIp: string;
   srcNatIp: string;
   dstNatIp: string;
-  nasId: string;
-  dateFrom: string;
-  dateTo: string;
   startTime: string;
   endTime: string;
 }
 
 export const emptyOldFilters: OldFilters = {
-  srcIp: "", dstIp: "", srcNatIp: "", dstNatIp: "", nasId: "all",
-  dateFrom: "", dateTo: "", startTime: "", endTime: "",
+  srcIp: "", dstIp: "", srcNatIp: "", dstNatIp: "",
+  startTime: "", endTime: "",
 };
 
 export function filtersToPayload(f: OldFilters): Omit<FlowSearch, "page" | "pageSize"> {
@@ -23,9 +20,6 @@ export function filtersToPayload(f: OldFilters): Omit<FlowSearch, "page" | "page
   if (f.dstIp.trim()) p.dstIp = f.dstIp.trim();
   if (f.srcNatIp.trim()) p.srcNatIp = f.srcNatIp.trim();
   if (f.dstNatIp.trim()) p.dstNatIp = f.dstNatIp.trim();
-  if (f.nasId && f.nasId !== "all") p.nasId = parseInt(f.nasId, 10);
-  if (f.dateFrom) p.dateFrom = f.dateFrom;
-  if (f.dateTo) p.dateTo = f.dateTo;
   if (f.startTime) p.startTime = f.startTime;
   if (f.endTime) p.endTime = f.endTime;
   return p;
