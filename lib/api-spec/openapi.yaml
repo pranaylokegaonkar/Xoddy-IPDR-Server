@@ -27,6 +27,75 @@ tags:
   - name: archives
     description: Compressed flow record archives
 paths:
+  /settings/ssl-domain:
+    get:
+      operationId: getSslDomainSettings
+      responses:
+        "200":
+          description: Admin-only safe settings and local apply support
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SslDomainStatus" }
+        "403":
+          description: Administrator required
+    put:
+      operationId: saveSslDomainSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SslDomainInput" }
+      responses:
+        "200":
+          description: Validated settings saved without activation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SslDomainStatus" }
+        "400":
+          description: Invalid domain or certificate
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Administrator required
+  /settings/ssl-domain/apply:
+    post:
+      operationId: applySslDomainSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SslDomainActivation" }
+      responses:
+        "200":
+          description: Confirmed HTTPS configuration applied
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SslDomainStatus" }
+        "409":
+          description: Settings changed or another operation is running
+        "503":
+          description: Helper unavailable or application not confirmed
+        "403":
+          description: Administrator required
+  /settings/ssl-domain/disable:
+    post:
+      operationId: disableSslDomainSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SslDomainConfirmation" }
+      responses:
+        "200":
+          description: Managed HTTPS and redirects disabled; saved certificate retained
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SslDomainStatus" }
+        "503":
+          description: Disable not confirmed
+        "403":
+          description: Administrator required
   /old-search/archives:
     post:
       operationId: findOldSearchArchives
@@ -1012,6 +1081,74 @@ components:
       schema:
         type: integer
   schemas:
+    SslDomainInput:
+      type: object
+      additionalProperties: false
+      required: [hostname, certificateType, redirectToDomain]
+      properties:
+        hostname: { type: string, minLength: 3, maxLength: 253 }
+        certificateType: { type: string, enum: [normal, wildcard] }
+        redirectToDomain: { type: boolean }
+        certificatePem: { type: string, minLength: 1, maxLength: 65536 }
+        privateKeyPem: { type: string, minLength: 1, maxLength: 16384 }
+    SslDomainActivation:
+      type: object
+      required: [confirm, revision]
+      properties:
+        confirm: { type: boolean, enum: [true] }
+        revision: { type: string, format: uuid }
+    SslDomainConfirmation:
+      type: object
+      required: [confirm]
+      properties:
+        confirm: { type: boolean, enum: [true] }
+    SslCertificateInfo:
+      type: object
+      required: [subject, issuer, sans, validFrom, validTo, fingerprint, chainLength]
+      properties:
+        subject: { type: string }
+        issuer: { type: string }
+        sans: { type: string }
+        validFrom: { type: string }
+        validTo: { type: string }
+        fingerprint: { type: string }
+        chainLength: { type: integer }
+    SslDomainConfig:
+      type: object
+      required: [hostname, certificateType, redirectToDomain, revision, savedAt, certificate]
+      properties:
+        hostname: { type: string }
+        certificateType: { type: string, enum: [normal, wildcard] }
+        redirectToDomain: { type: boolean }
+        revision: { type: string }
+        savedAt: { type: string }
+        certificate: { $ref: "#/components/schemas/SslCertificateInfo" }
+    SslDomainApplied:
+      type: object
+      required: [enabled, hostname, redirectToDomain, revision, appliedAt, fingerprint]
+      properties:
+        enabled: { type: boolean }
+        hostname: { type: string }
+        redirectToDomain: { type: boolean }
+        revision: { type: string }
+        appliedAt: { type: string }
+        fingerprint: { type: string }
+    SslDomainStatus:
+      type: object
+      required: [configured, config, applySupported, supportMessage, applied, lastError]
+      properties:
+        configured: { type: boolean }
+        config:
+          anyOf:
+            - $ref: "#/components/schemas/SslDomainConfig"
+            - type: "null"
+        applySupported: { type: boolean }
+        supportMessage: { type: string }
+        applied:
+          anyOf:
+            - $ref: "#/components/schemas/SslDomainApplied"
+            - type: "null"
+        lastError: { type: ["string", "null"] }
     ArchiveRangeInput:
       type: object
       required: [startAt, endAt]

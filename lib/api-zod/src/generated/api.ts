@@ -8,6 +8,160 @@
 import * as zod from 'zod';
 
 
+export const GetSslDomainSettingsResponse = zod.object({
+  "configured": zod.boolean(),
+  "config": zod.union([zod.object({
+  "hostname": zod.string(),
+  "certificateType": zod.enum(['normal', 'wildcard']),
+  "redirectToDomain": zod.boolean(),
+  "revision": zod.string(),
+  "savedAt": zod.string(),
+  "certificate": zod.object({
+  "subject": zod.string(),
+  "issuer": zod.string(),
+  "sans": zod.string(),
+  "validFrom": zod.string(),
+  "validTo": zod.string(),
+  "fingerprint": zod.string(),
+  "chainLength": zod.number()
+})
+}),zod.null()]),
+  "applySupported": zod.boolean(),
+  "supportMessage": zod.string(),
+  "applied": zod.union([zod.object({
+  "enabled": zod.boolean(),
+  "hostname": zod.string(),
+  "redirectToDomain": zod.boolean(),
+  "revision": zod.string(),
+  "appliedAt": zod.string(),
+  "fingerprint": zod.string()
+}),zod.null()]),
+  "lastError": zod.string().nullable()
+})
+
+
+export const saveSslDomainSettingsBodyHostnameMin = 3;
+export const saveSslDomainSettingsBodyHostnameMax = 253;
+
+export const saveSslDomainSettingsBodyCertificatePemMax = 65536;
+
+export const saveSslDomainSettingsBodyPrivateKeyPemMax = 16384;
+
+
+
+export const SaveSslDomainSettingsBody = zod.object({
+  "hostname": zod.string().min(saveSslDomainSettingsBodyHostnameMin).max(saveSslDomainSettingsBodyHostnameMax),
+  "certificateType": zod.enum(['normal', 'wildcard']),
+  "redirectToDomain": zod.boolean(),
+  "certificatePem": zod.string().min(1).max(saveSslDomainSettingsBodyCertificatePemMax).optional(),
+  "privateKeyPem": zod.string().min(1).max(saveSslDomainSettingsBodyPrivateKeyPemMax).optional()
+})
+
+export const SaveSslDomainSettingsResponse = zod.object({
+  "configured": zod.boolean(),
+  "config": zod.union([zod.object({
+  "hostname": zod.string(),
+  "certificateType": zod.enum(['normal', 'wildcard']),
+  "redirectToDomain": zod.boolean(),
+  "revision": zod.string(),
+  "savedAt": zod.string(),
+  "certificate": zod.object({
+  "subject": zod.string(),
+  "issuer": zod.string(),
+  "sans": zod.string(),
+  "validFrom": zod.string(),
+  "validTo": zod.string(),
+  "fingerprint": zod.string(),
+  "chainLength": zod.number()
+})
+}),zod.null()]),
+  "applySupported": zod.boolean(),
+  "supportMessage": zod.string(),
+  "applied": zod.union([zod.object({
+  "enabled": zod.boolean(),
+  "hostname": zod.string(),
+  "redirectToDomain": zod.boolean(),
+  "revision": zod.string(),
+  "appliedAt": zod.string(),
+  "fingerprint": zod.string()
+}),zod.null()]),
+  "lastError": zod.string().nullable()
+})
+
+
+export const ApplySslDomainSettingsBody = zod.object({
+  "confirm": zod.literal(true),
+  "revision": zod.string().uuid()
+})
+
+export const ApplySslDomainSettingsResponse = zod.object({
+  "configured": zod.boolean(),
+  "config": zod.union([zod.object({
+  "hostname": zod.string(),
+  "certificateType": zod.enum(['normal', 'wildcard']),
+  "redirectToDomain": zod.boolean(),
+  "revision": zod.string(),
+  "savedAt": zod.string(),
+  "certificate": zod.object({
+  "subject": zod.string(),
+  "issuer": zod.string(),
+  "sans": zod.string(),
+  "validFrom": zod.string(),
+  "validTo": zod.string(),
+  "fingerprint": zod.string(),
+  "chainLength": zod.number()
+})
+}),zod.null()]),
+  "applySupported": zod.boolean(),
+  "supportMessage": zod.string(),
+  "applied": zod.union([zod.object({
+  "enabled": zod.boolean(),
+  "hostname": zod.string(),
+  "redirectToDomain": zod.boolean(),
+  "revision": zod.string(),
+  "appliedAt": zod.string(),
+  "fingerprint": zod.string()
+}),zod.null()]),
+  "lastError": zod.string().nullable()
+})
+
+
+export const DisableSslDomainSettingsBody = zod.object({
+  "confirm": zod.literal(true)
+})
+
+export const DisableSslDomainSettingsResponse = zod.object({
+  "configured": zod.boolean(),
+  "config": zod.union([zod.object({
+  "hostname": zod.string(),
+  "certificateType": zod.enum(['normal', 'wildcard']),
+  "redirectToDomain": zod.boolean(),
+  "revision": zod.string(),
+  "savedAt": zod.string(),
+  "certificate": zod.object({
+  "subject": zod.string(),
+  "issuer": zod.string(),
+  "sans": zod.string(),
+  "validFrom": zod.string(),
+  "validTo": zod.string(),
+  "fingerprint": zod.string(),
+  "chainLength": zod.number()
+})
+}),zod.null()]),
+  "applySupported": zod.boolean(),
+  "supportMessage": zod.string(),
+  "applied": zod.union([zod.object({
+  "enabled": zod.boolean(),
+  "hostname": zod.string(),
+  "redirectToDomain": zod.boolean(),
+  "revision": zod.string(),
+  "appliedAt": zod.string(),
+  "fingerprint": zod.string()
+}),zod.null()]),
+  "lastError": zod.string().nullable()
+})
+
+
 
 
 

@@ -23,4 +23,5 @@ fi
 
 install -o root -g root -m 0755 "$UPDATER_SOURCE" "$UPDATER_DEST"
 echo "Installed $UPDATER_DEST"
+APP_DIR="$APP_DIR" bash "$APP_DIR/deploy/install-xoddy-ipdr-tls.sh"
 echo "Ensure root can fetch the repository, then update with: sudo xoddy-ipdr-update"

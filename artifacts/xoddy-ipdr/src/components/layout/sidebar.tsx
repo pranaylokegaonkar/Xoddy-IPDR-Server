@@ -20,7 +20,7 @@ import {
   useSidebar
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
-import { Activity, Archive, Bell, FileClock, LayoutDashboard, LogOut, ScrollText, Search, Server, Users } from "lucide-react";
+import { Activity, Archive, Bell, FileClock, Lock, LayoutDashboard, LogOut, ScrollText, Search, Server, Users } from "lucide-react";
 import { useCurrentUser } from "@/lib/auth";
 
 function initials(name: string): string {
@@ -55,6 +55,10 @@ export function AppSidebar() {
     { title: "System Log", href: "/system-log", icon: ScrollText },
     { title: "Archive Logs", href: "/archive-logs", icon: FileClock },
     { title: "Notifications", href: "/notifications", icon: Bell },
+  ];
+
+  const apiItems = [
+    { title: "SSL & Domain", href: "/api-settings/ssl-domain", icon: Lock },
   ];
 
   return (
@@ -98,6 +102,35 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        {user.userType === "admin" && (
+          <SidebarGroup>
+            <SidebarGroupLabel className="text-xs uppercase tracking-wider text-sidebar-foreground/50 mb-2 font-mono">
+              API
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu className="gap-1.5">
+                {apiItems.map((item) => {
+                  const isActive = location.startsWith(item.href);
+                  return (
+                    <SidebarMenuItem key={item.title}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={isActive}
+                        tooltip={item.title}
+                        className={`h-9 px-3 ${isActive ? 'bg-primary text-primary-foreground' : 'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}`}
+                      >
+                        <Link href={item.href} className="flex items-center gap-3" data-testid="link-ssl-domain">
+                          <item.icon className="size-4" />
+                          <span className="font-medium text-sm">{item.title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
       </SidebarContent>
       <SidebarFooter className="p-4 border-t border-sidebar-border/50">
         <div className="flex items-center gap-3">

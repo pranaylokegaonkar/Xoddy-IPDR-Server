@@ -65,6 +65,10 @@ import type {
   OldSearchRelease,
   OldSearchSession,
   PipelineStats,
+  SslDomainActivation,
+  SslDomainConfirmation,
+  SslDomainInput,
+  SslDomainStatus,
   SystemResources,
   SystemUser,
   TopTalker,
@@ -85,6 +89,272 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+
+export const getGetSslDomainSettingsUrl = () => {
+
+
+
+
+  return `/api/settings/ssl-domain`
+}
+
+export const getSslDomainSettings = async ( options?: RequestInit): Promise<SslDomainStatus> => {
+
+  return customFetch<SslDomainStatus>(getGetSslDomainSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSslDomainSettingsQueryKey = () => {
+    return [
+    `/api/settings/ssl-domain`
+    ] as const;
+    }
+
+
+export const getGetSslDomainSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getSslDomainSettings>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSslDomainSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSslDomainSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSslDomainSettings>>> = ({ signal }) => getSslDomainSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSslDomainSettings>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSslDomainSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getSslDomainSettings>>>
+export type GetSslDomainSettingsQueryError = ErrorType<void>
+
+
+
+export function useGetSslDomainSettings<TData = Awaited<ReturnType<typeof getSslDomainSettings>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSslDomainSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSslDomainSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getSaveSslDomainSettingsUrl = () => {
+
+
+
+
+  return `/api/settings/ssl-domain`
+}
+
+export const saveSslDomainSettings = async (sslDomainInput: SslDomainInput, options?: RequestInit): Promise<SslDomainStatus> => {
+
+  return customFetch<SslDomainStatus>(getSaveSslDomainSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      sslDomainInput,)
+  }
+);}
+
+
+
+
+export const getSaveSslDomainSettingsMutationOptions = <TError = ErrorType<Error | void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveSslDomainSettings>>, TError,{data: BodyType<SslDomainInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveSslDomainSettings>>, TError,{data: BodyType<SslDomainInput>}, TContext> => {
+
+const mutationKey = ['saveSslDomainSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveSslDomainSettings>>, {data: BodyType<SslDomainInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveSslDomainSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveSslDomainSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof saveSslDomainSettings>>>
+    export type SaveSslDomainSettingsMutationBody = BodyType<SslDomainInput>
+    export type SaveSslDomainSettingsMutationError = ErrorType<Error | void>
+
+    export const useSaveSslDomainSettings = <TError = ErrorType<Error | void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveSslDomainSettings>>, TError,{data: BodyType<SslDomainInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveSslDomainSettings>>,
+        TError,
+        {data: BodyType<SslDomainInput>},
+        TContext
+      > => {
+      return useMutation(getSaveSslDomainSettingsMutationOptions(options));
+    }
+
+export const getApplySslDomainSettingsUrl = () => {
+
+
+
+
+  return `/api/settings/ssl-domain/apply`
+}
+
+export const applySslDomainSettings = async (sslDomainActivation: SslDomainActivation, options?: RequestInit): Promise<SslDomainStatus> => {
+
+  return customFetch<SslDomainStatus>(getApplySslDomainSettingsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      sslDomainActivation,)
+  }
+);}
+
+
+
+
+export const getApplySslDomainSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applySslDomainSettings>>, TError,{data: BodyType<SslDomainActivation>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applySslDomainSettings>>, TError,{data: BodyType<SslDomainActivation>}, TContext> => {
+
+const mutationKey = ['applySslDomainSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applySslDomainSettings>>, {data: BodyType<SslDomainActivation>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  applySslDomainSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplySslDomainSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof applySslDomainSettings>>>
+    export type ApplySslDomainSettingsMutationBody = BodyType<SslDomainActivation>
+    export type ApplySslDomainSettingsMutationError = ErrorType<void>
+
+    export const useApplySslDomainSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applySslDomainSettings>>, TError,{data: BodyType<SslDomainActivation>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof applySslDomainSettings>>,
+        TError,
+        {data: BodyType<SslDomainActivation>},
+        TContext
+      > => {
+      return useMutation(getApplySslDomainSettingsMutationOptions(options));
+    }
+
+export const getDisableSslDomainSettingsUrl = () => {
+
+
+
+
+  return `/api/settings/ssl-domain/disable`
+}
+
+export const disableSslDomainSettings = async (sslDomainConfirmation: SslDomainConfirmation, options?: RequestInit): Promise<SslDomainStatus> => {
+
+  return customFetch<SslDomainStatus>(getDisableSslDomainSettingsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      sslDomainConfirmation,)
+  }
+);}
+
+
+
+
+export const getDisableSslDomainSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disableSslDomainSettings>>, TError,{data: BodyType<SslDomainConfirmation>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof disableSslDomainSettings>>, TError,{data: BodyType<SslDomainConfirmation>}, TContext> => {
+
+const mutationKey = ['disableSslDomainSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disableSslDomainSettings>>, {data: BodyType<SslDomainConfirmation>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  disableSslDomainSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisableSslDomainSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof disableSslDomainSettings>>>
+    export type DisableSslDomainSettingsMutationBody = BodyType<SslDomainConfirmation>
+    export type DisableSslDomainSettingsMutationError = ErrorType<void>
+
+    export const useDisableSslDomainSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disableSslDomainSettings>>, TError,{data: BodyType<SslDomainConfirmation>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof disableSslDomainSettings>>,
+        TError,
+        {data: BodyType<SslDomainConfirmation>},
+        TContext
+      > => {
+      return useMutation(getDisableSslDomainSettingsMutationOptions(options));
+    }
 
 export const getFindOldSearchArchivesUrl = () => {
 

@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type Express, type ErrorRequestHandler } from "express";
 import cors from "cors";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
@@ -78,12 +78,25 @@ app.use(
     cookie: {
       httpOnly: true,
       sameSite: secureCookie ? "none" : "lax",
-      secure: secureCookie,
+      // Self-hosted installs can switch to HTTPS without restarting the API.
+      // Trust only the configured local proxy; Nginx must overwrite forwarding headers.
+      secure: secureCookie ? true : "auto",
       maxAge: 1000 * 60 * 60 * 8,
     },
   }),
 );
 
 app.use("/api", router);
+
+// Body-parser failures can contain snippets of the original JSON. Do not log
+// or echo them for private-key uploads, including malformed/oversized requests.
+const sslBodyErrors: ErrorRequestHandler = (error, req, res, next) => {
+  if (!req.path.startsWith("/api/settings/ssl-domain")) { next(error); return; }
+  const tooLarge = (error as { type?: string }).type === "entity.too.large";
+  res.status(tooLarge ? 413 : 400).json({
+    error: tooLarge ? "SSL upload exceeds the request size limit." : "Invalid SSL settings request.",
+  });
+};
+app.use(sslBodyErrors);
 
 export default app;

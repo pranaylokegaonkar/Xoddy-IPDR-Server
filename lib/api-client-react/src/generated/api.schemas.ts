@@ -5,6 +5,89 @@
  * Xoddy IPDR Server API - MikroTik Traffic Flow (NetFlow/IPFIX) collector
  * OpenAPI spec version: 0.1.0
  */
+export type SslDomainInputCertificateType = typeof SslDomainInputCertificateType[keyof typeof SslDomainInputCertificateType];
+
+
+export const SslDomainInputCertificateType = {
+  normal: 'normal',
+  wildcard: 'wildcard',
+} as const;
+
+export interface SslDomainInput {
+  /**
+     * @minLength 3
+     * @maxLength 253
+     */
+  hostname: string;
+  certificateType: SslDomainInputCertificateType;
+  redirectToDomain: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 65536
+     */
+  certificatePem?: string;
+  /**
+     * @minLength 1
+     * @maxLength 16384
+     */
+  privateKeyPem?: string;
+}
+
+export interface SslDomainActivation {
+  confirm: true;
+  revision: string;
+}
+
+export interface SslDomainConfirmation {
+  confirm: true;
+}
+
+export interface SslCertificateInfo {
+  subject: string;
+  issuer: string;
+  sans: string;
+  validFrom: string;
+  validTo: string;
+  fingerprint: string;
+  chainLength: number;
+}
+
+export type SslDomainConfigCertificateType = typeof SslDomainConfigCertificateType[keyof typeof SslDomainConfigCertificateType];
+
+
+export const SslDomainConfigCertificateType = {
+  normal: 'normal',
+  wildcard: 'wildcard',
+} as const;
+
+export interface SslDomainConfig {
+  hostname: string;
+  certificateType: SslDomainConfigCertificateType;
+  redirectToDomain: boolean;
+  revision: string;
+  savedAt: string;
+  certificate: SslCertificateInfo;
+}
+
+export interface SslDomainApplied {
+  enabled: boolean;
+  hostname: string;
+  redirectToDomain: boolean;
+  revision: string;
+  appliedAt: string;
+  fingerprint: string;
+}
+
+export interface SslDomainStatus {
+  configured: boolean;
+  config: SslDomainConfig | null;
+  applySupported: boolean;
+  supportMessage: string;
+  applied: SslDomainApplied | null;
+  /** @nullable */
+  lastError: string | null;
+}
+
 export interface ArchiveRangeInput {
   startAt: string;
   endAt: string;

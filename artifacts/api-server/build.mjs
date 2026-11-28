@@ -119,6 +119,12 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     },
   });
   await copyFile(path.resolve(artifactDir, "src/lib/direct-archive-worker.mjs"), path.join(distDir, "direct-archive-worker.mjs"));
+  await esbuild({
+    entryPoints: [path.resolve(artifactDir, "src/ssl-helper.ts")],
+    platform: "node", format: "esm", bundle: true,
+    outfile: path.join(distDir, "ssl-helper.mjs"),
+    logLevel: "info",
+  });
 }
 
 buildAll().catch((err) => {

@@ -18,3 +18,4 @@
 - [Collector backpressure](collector-backpressure.md) — local disk staging bounds pending DB work; transactional receipts prevent duplicate replay after a crash.
 - [Empty flow storage cleanup](empty-flow-space-policy.md) — user approved manual empty-table reclamation only; preserve live records, archives and monotonic IDs.
 - [Per-NAS direct archives](direct-archive-policy.md) — user approved local hourly staging; verified archive receipts authorize exact cleanup, not blind bulk-delete retries.
+- [SSL activation boundary](ssl-domain-activation.md) — saving is not activation; Ubuntu HTTPS needs root opt-in and explicit confirmation, never a preview-side success claim.

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Root-owned, fixed executable only. No command/path arguments accepted.
+set -eu
+if [ "$#" -ne 0 ]; then exit 1; fi
+exec /usr/bin/node /usr/local/libexec/xoddy-ipdr-tls.mjs

@@ -19,7 +19,7 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 ensureBootstrapAdmin().finally(() => {
-  app.listen(port, (err) => {
+  app.listen(port, process.env.API_HOST ?? "0.0.0.0", (err) => {
     if (err) {
       logger.error({ err }, "Error listening on port");
       process.exit(1);

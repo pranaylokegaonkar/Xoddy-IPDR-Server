@@ -1,5 +1,15 @@
 # Replit → GitHub → Ubuntu update
 
+## SSL and Domain settings
+
+Administrators can open **API → SSL & Domain** to validate and save an existing
+normal/wildcard PEM certificate, configure a concrete hostname and explicitly
+apply HTTPS or domain redirects. Saving never activates a redirect. The Ubuntu
+helper is inactive until a root administrator completes the safe one-time Nginx
+opt-in in [SSL-DOMAIN.md](SSL-DOMAIN.md). Replit preview does not modify Ubuntu.
+Private-key uploads require HTTPS or a localhost SSH tunnel; never upload a key
+over public HTTP. See that guide for permissions, DNS, rollback and recovery.
+
 ## Dashboard performance and post-deletion maintenance
 
 Administrators can use **Total Current Data Size → Reclaim Empty Table Space**.

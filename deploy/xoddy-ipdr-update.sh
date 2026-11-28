@@ -125,6 +125,8 @@ done
 runuser -u "$service_user" -- test -w "$state_dir"
 # Keep the installed command current for subsequent releases.
 install -o root -g root -m 0755 "$APP_DIR/deploy/xoddy-ipdr-update.sh" /usr/local/sbin/xoddy-ipdr-update
+echo "==> Installing inactive SSL/domain helper capability"
+APP_DIR="$APP_DIR" API_SERVICE="$API_SERVICE" bash "$APP_DIR/deploy/install-xoddy-ipdr-tls.sh"
 
 echo "==> Restarting API service"
 systemctl restart "$API_SERVICE"
