@@ -13,6 +13,8 @@ the existing application's HTTP/API locations.
 deployment. Replacing unknown virtual hosts or redirecting an administrator's
 current IP session can cause lockout. Preview must not claim to activate that
 server, and an unprivileged web process must not gain general root commands.
+The user confirmed that the reviewed, per-server HTTPS setup worked. Simplify
+onboarding without removing explicit root opt-in or taking over existing sites.
 
 **How to apply:** Keep the privileged interface narrowly scoped and independent
 of service-writable settings. Preserve root-controlled Nginx setup, explicit
