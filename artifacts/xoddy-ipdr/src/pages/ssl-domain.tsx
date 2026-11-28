@@ -116,7 +116,7 @@ function SslDomainSettings() {
   const [confirm, setConfirm] = useState<null | "apply" | "disable">(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [readingFiles, setReadingFiles] = useState(false);
-  const secureUpload =
+  const secureConnection =
     window.location.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
   const form = useForm<FormValues>({
@@ -161,7 +161,7 @@ function SslDomainSettings() {
     const data: SslDomainInput = { ...values, hostname: values.hostname.trim().toLowerCase() };
     setReadingFiles(true);
     try {
-      Object.assign(data, await certificatePayload(certificateDraft, !!config, secureUpload));
+      Object.assign(data, await certificatePayload(certificateDraft, !!config));
     } catch (e) {
       setFileError(errMsg(e, "Could not read certificate or private key"));
       return;
@@ -347,7 +347,7 @@ function SslDomainSettings() {
 
                     <SslCertificateInputs draft={certificateDraft} onChange={setCertificateDraft}
                       error={fileError} onError={setFileError} busy={busy}
-                      secureConnection={secureUpload} hasSavedCertificate={!!config} />
+                      secureConnection={secureConnection} hasSavedCertificate={!!config} />
 
                     <div className="flex flex-wrap items-center gap-3 pt-2 border-t">
                       <Button type="submit" disabled={busy || !hasUnsaved} data-testid="button-save">

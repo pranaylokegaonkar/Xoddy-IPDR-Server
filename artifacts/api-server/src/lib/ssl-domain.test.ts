@@ -232,14 +232,15 @@ test("route authorization, confirmations, transport and safe output", async () =
     assert.equal((await fetch(base + "/apply", { method: "POST", headers, body: "{}" })).status, 400);
     assert.equal((await fetch(base + "/disable", { method: "POST", headers, body: '{"confirm":false}' })).status, 400);
     assert.equal((await fetch(base, { method: "PUT", headers: { ...headers, origin: "https://attacker.test" }, body: JSON.stringify(input) })).status, 403);
-    const publicHttpStatus = await new Promise<number>((resolve, reject) => {
+    const publicHttpSave = (body: CertificateInput) => new Promise<number>((resolve, reject) => {
       const request = httpRequest(base, {
-        method: "PUT", headers: { ...headers, host: "public.example.test" },
+        method: "PUT", headers: { ...headers, host: "public.example.test", origin: "http://public.example.test" },
       }, response => { response.resume(); resolve(response.statusCode!); });
       request.once("error", reject);
-      request.end(JSON.stringify(input));
+      request.end(JSON.stringify(body));
     });
-    assert.equal(publicHttpStatus, 400);
+    assert.equal(await publicHttpSave(input), 200);
+    assert.equal(await publicHttpSave({ ...input, privateKeyPem: "invalid key" }), 400);
     const response = await fetch(base, { method: "PUT", headers, body: JSON.stringify(input) });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");

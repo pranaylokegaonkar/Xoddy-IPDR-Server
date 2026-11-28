@@ -20,13 +20,10 @@ export function hasCertificateDraft(draft: CertificateDraft): boolean {
 }
 
 export async function certificatePayload(
-  draft: CertificateDraft, hasSavedCertificate: boolean, secureConnection: boolean,
+  draft: CertificateDraft, hasSavedCertificate: boolean,
 ): Promise<Pick<SslDomainInput, "certificatePem" | "privateKeyPem">> {
   const hasCertificate = draft.mode === "files" ? !!draft.certificateFile : !!draft.certificateText.trim();
   const hasKey = draft.mode === "files" ? !!draft.privateKeyFile : !!draft.privateKeyText.trim();
-  if ((hasCertificate || hasKey) && !secureConnection) {
-    throw new Error("Certificate and private key entry requires HTTPS or a localhost SSH tunnel. Pasting does not bypass this protection.");
-  }
   if (hasCertificate !== hasKey) {
     throw new Error("Provide both the certificate chain and private key, or leave both blank to keep the saved certificate.");
   }

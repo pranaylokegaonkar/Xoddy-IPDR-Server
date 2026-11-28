@@ -131,24 +131,25 @@ revocation checks, DNS correctness or automatic renewal.
 
 ## Upload, save and apply
 
-- Never send a private key through public plain HTTP. The API rejects that and
-  the UI disables the upload controls. Use existing HTTPS or a local SSH tunnel
-  to bootstrap a server that still only has HTTP, for example:
+- Certificate upload and Paste PEM are allowed over HTTP as well as HTTPS.
+  **Warning:** saving over public HTTP sends the private key without encryption;
+  someone monitoring the connection could steal it. The UI shows a non-blocking
+  warning. Admin authentication, same-origin checks and certificate validation
+  still apply. Prefer existing HTTPS or a local SSH tunnel for initial setup:
 
   ```bash
   ssh -N -L 8088:127.0.0.1:80 YOUR_SSH_USER@YOUR_SERVER
   ```
 
   Open `http://localhost:8088` locally. Ensure the correct HTTP virtual host
-  serves that tunneled request. The server accepts localhost uploads only from
-  loopback; do not expose this tunnel publicly.
+  serves that tunneled request. Do not expose this tunnel publicly.
 - Hostname must be concrete, such as `ipdr.example.com`, with no scheme, port,
   path or wildcard. File limits: certificate/full chain **64 KiB**, key **16 KiB**,
   at most 12 certificates, leaf first.
 - A wildcard `*.example.com` covers `ipdr.example.com`, not
   `a.ipdr.example.com` or the apex `example.com`. An apex works only if it is
   explicitly covered by an additional certificate SAN.
-- Upload both files together. On later saves, select neither to retain the
+- Upload both files together or use Paste PEM for both. On later saves, leave both blank to retain the
   saved pair. Changing hostname revalidates the existing pair against the new name.
   The API never returns the private key. It stores the pair under the service's
   private `XODDY_STATE_DIR/ssl-domain` (directory `0700`, file `0600`).

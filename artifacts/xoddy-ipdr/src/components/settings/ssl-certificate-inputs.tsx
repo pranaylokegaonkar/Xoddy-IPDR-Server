@@ -15,7 +15,7 @@ export function SslCertificateInputs({ draft, onChange, error, onError, busy, se
   secureConnection: boolean;
   hasSavedCertificate: boolean;
 }) {
-  const disabled = busy || !secureConnection;
+  const disabled = busy;
   return (
     <div className="space-y-3">
       <div className="text-sm font-medium">Certificate & private key</div>
@@ -40,9 +40,8 @@ export function SslCertificateInputs({ draft, onChange, error, onError, busy, se
       </p>
       {!secureConnection && (
         <div className="space-y-1 rounded-md bg-amber-500/10 p-3 text-xs text-amber-800" role="note" data-testid="text-insecure-upload">
-          <p className="font-medium">Certificate entry is disabled on this plain HTTP connection.</p>
-          <p>Open this page through HTTPS or a localhost SSH tunnel to enable Choose file and Paste PEM. Pasting a private key over HTTP is not safe.</p>
-          <p>You can still change the hostname or redirect setting when a certificate is already saved.</p>
+          <p className="font-medium">Certificate entry is allowed over HTTP.</p>
+          <p>Your private key will be sent without encryption when you save. Someone monitoring this connection could steal it. HTTPS or a localhost SSH tunnel is recommended.</p>
         </div>
       )}
       {draft.mode === "files" ? (

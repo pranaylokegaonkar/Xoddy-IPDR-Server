@@ -37,13 +37,17 @@ test("Paste PEM offers two enabled, labelled textareas over HTTPS", () => {
   assert.match(html, /for="ssl-private-key-pem"/);
 });
 
-test("HTTP explains disabled controls and both methods stay blocked while saving", () => {
+test("HTTP allows file and paste entry with a warning; only saving disables controls", () => {
   for (const mode of ["files", "paste"] as const) {
     const insecure = markup(false, mode);
-    assert.match(insecure, /disabled on this plain HTTP connection/);
+    assert.match(insecure, /Certificate entry is allowed over HTTP/);
+    assert.match(insecure, /private key will be sent without encryption/);
     const pattern = mode === "files" ? /<input\b[^>]*type="file"[^>]*>/g : /<textarea\b[^>]*>/g;
-    for (const html of [insecure, markup(true, mode, true)]) {
-      const fields = html.match(pattern) ?? [];
+    const enabled = insecure.match(pattern) ?? [];
+    assert.equal(enabled.length, 2);
+    assert.ok(enabled.every(field => !/\sdisabled=""/.test(field)));
+    for (const secure of [false, true]) {
+      const fields = markup(secure, mode, true).match(pattern) ?? [];
       assert.equal(fields.length, 2);
       assert.ok(fields.every(field => /\sdisabled=""/.test(field)));
     }
