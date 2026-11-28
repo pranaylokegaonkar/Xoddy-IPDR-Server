@@ -121,7 +121,7 @@ export function ArchiveUpload({ onUploaded }: { onUploaded: () => Promise<unknow
               {status?.state === "complete" && (
                 <div className="rounded-md border p-3 space-y-2">
                   <p className="flex items-center gap-2 font-medium"><CheckCircle2 className="size-4" /> Archive saved: {status.fileName}</p>
-                  <p>{status.recordCount.toLocaleString()} records. Open Old Search to search or export the uploaded archive.</p>
+                  <p>{status.recordCount.toLocaleString()} records. Open Search Flow to search or export the uploaded archive.</p>
                   <p className="text-xs text-muted-foreground">If it is outside your current date/NAS filters, adjust them and click Show Data.</p>
                 </div>
               )}

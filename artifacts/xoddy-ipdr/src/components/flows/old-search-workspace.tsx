@@ -71,7 +71,7 @@ export function OldSearchWorkspace({ session, onBusyChange, onReleasedByExport }
         const url = URL.createObjectURL(b);
         const a = document.createElement("a");
         a.href = url;
-        a.download = fmt === "text" ? "ipdr-old-search.txt" : "ipdr-old-search.xlsx";
+        a.download = fmt === "text" ? "ipdr-search-flow.txt" : "ipdr-search-flow.xlsx";
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
