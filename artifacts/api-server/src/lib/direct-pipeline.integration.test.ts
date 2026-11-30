@@ -147,9 +147,45 @@ test("direct pipeline: isolated NAS fixtures, restart recovery, file-backed sear
       assert.equal((await rowsFor(b.id)).length, 1);
       await access(damaged.file);
       await writeFile(damaged.file, saved);
+      const pending: Array<{ id: string; sources: PartFile[] }> = [];
+      for await (const file of walkFiles(path.join(root, "direct-manifests"))) {
+        if (file.endsWith(".json")) pending.push(JSON.parse(await readFile(file, "utf8")));
+      }
+      const frozen = pending.find(manifest => manifest.sources[0].nasId === a.id)!;
+      assert.ok(frozen);
       await archiveStagedHours(now);
+      await access(damaged.file);
+      assert.match(getDirectArchiveStatus().lastError ?? "", /Automatic retry after/);
+      // A new closed-hour source from a healthy NAS must run while the failed
+      // NAS is cooling down; the failed sources must not get a new batch ID.
+      spool.enqueue({ srcAddress: b.ipAddress, flows: [flow(closed - 600, 5000)] });
+      await spool.drain(); await finalizeStagedPackets();
+      await archiveStagedHours(now);
+      assert.equal((await rowsFor(b.id)).length, 2);
+      await access(damaged.file);
+      await archiveStagedHours(now, { retryFailed: true });
       assert.equal(getDirectArchiveStatus().lastError, null);
       assert.equal((await rowsFor(a.id)).filter(row => !row.isImported).length, 3);
+      assert.ok((await rowsFor(a.id)).some(row => row.sourceBatchId === frozen.id));
+    });
+    await t.test("expired failed retries follow fresh healthy NAS work rather than monopolizing the next poll", async () => {
+      spool.enqueue({ srcAddress: a.ipAddress, flows: [flow(closed - 700, 6001)] });
+      await spool.drain(); await finalizeStagedPackets();
+      const damaged = (await parts(a.id)).find(part => part.periodEnd <= currentHour)!;
+      const original = await readFile(damaged.file);
+      await writeFile(damaged.file, Buffer.alloc(original.length, 32));
+      await archiveStagedHours(now);
+      assert.match(getDirectArchiveStatus().lastError ?? "", /checksum/);
+      await writeFile(damaged.file, original);
+      spool.enqueue({ srcAddress: b.ipAddress, flows: [flow(closed - 800, 6002)] });
+      await spool.drain(); await finalizeStagedPackets();
+      const afterCooldown = Date.now() + 61_000;
+      const clock = t.mock.method(Date, "now", () => afterCooldown);
+      try {
+        const completed = await archiveStagedHours(now);
+        assert.deepEqual(completed.map(archive => archive.nasId), [b.id, a.id]);
+        assert.equal(getDirectArchiveStatus().lastError, null);
+      } finally { clock.mock.restore(); }
     });
     await t.test("a committed receipt recovers missing source files without creating another archive", async () => {
       const before = (await rowsFor(a.id)).length;

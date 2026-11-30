@@ -178,7 +178,7 @@ export function getCompressionStatus(): CompressionStatus {
 // hourly job, can't launch two heavy backlog passes at once (which would duplicate
 // archives and waste DB/CPU). Single service process, so an in-process flag is
 // sufficient.
-export async function runCompression(): Promise<CompressionResult[]> {
+export async function runCompression(options: { retryFailed?: boolean } = {}): Promise<CompressionResult[]> {
   if (compressionRunning) {
     logger.info("Compression already in progress; skipping overlapping run");
     return [];
@@ -204,7 +204,7 @@ export async function runCompression(): Promise<CompressionResult[]> {
   compressionProgress.currentPeriodEndMs = null;
   compressionProgress.lastError = null;
   try {
-    const directResults = await archiveStagedHours();
+    const directResults = await archiveStagedHours(Date.now(), options);
     await refreshPipelineMetrics();
     const results = [...directResults, ...await compressBacklog()];
     await syncPendingArchivesToShare();

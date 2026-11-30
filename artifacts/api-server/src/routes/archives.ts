@@ -349,7 +349,7 @@ router.post("/archives/compress", (req, res): void => {
     "compression.trigger",
     "Manual compression run requested",
   );
-  void runCompression()
+  void runCompression({ retryFailed: true })
     .then((results) =>
       req.log.info({ created: results.length }, "Manual compression run finished"),
     )

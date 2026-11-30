@@ -12,8 +12,9 @@ import { createArchiveStorageKey, isArchiveShareConfigured, isArchiveDurable } f
 import { windowStartUtcMs, IST_OFFSET_MS } from "./archive-window";
 import { logger } from "./logger";
 import { DIRECT_ARCHIVE_LIMITS } from "./direct-archive-limits";
+import { waitForArchiveWorker } from "./archive-worker-client";
+import { ArchiveRetryState } from "./archive-retry";
 
-type Result = { recordCount: number; originalBytes: number; compressedBytes: number; digest: string };
 type Manifest = { id: string; key: string; sources: PartFile[] };
 const manifestsRoot = () => path.join(runtimeStateRoot(), "direct-manifests");
 let tail: Promise<unknown> = Promise.resolve();
@@ -29,20 +30,18 @@ export async function withPipelineFiles<T>(work: () => Promise<T>): Promise<T> {
   await previous;
   try { return await work(); } finally { fileOperations--; release(); }
 }
-function compress(manifest: Manifest): Promise<Result> {
-  return new Promise((resolve, reject) => {
+function compress(manifest: Manifest) {
     const worker = new Worker(new URL("./direct-archive-worker.mjs", import.meta.url), {
       workerData: { sources: manifest.sources, destination: localArchivePath(manifest.key), limits: DIRECT_ARCHIVE_LIMITS },
       resourceLimits: { maxOldGenerationSizeMb: 128 },
     });
-    const timer = setTimeout(() => { void worker.terminate(); reject(new Error("Direct archive worker exceeded 5 minutes; sources retained")); }, DIRECT_ARCHIVE_LIMITS.timeoutMs);
-    worker.once("message", ({ result, error }) => {
-      clearTimeout(timer);
-      if (error) reject(new Error(error)); else resolve(result);
+    return waitForArchiveWorker(worker, DIRECT_ARCHIVE_LIMITS.timeoutMs, update => {
+      progress.progressPercent = update.percent;
+    }, error => {
+      progress.lastError = `${error.message}. Waiting for worker termination before recovery.`;
+      logger.error({ err: error, batchId: manifest.id },
+        "Archive part retained for recovery; timeout detected, waiting for worker termination");
     });
-    worker.once("error", error => { clearTimeout(timer); reject(error); });
-    worker.once("exit", code => { clearTimeout(timer); reject(new Error(`Archive worker exited ${code} without returning a result`)); });
-  });
 }
 
 async function finish(manifest: Manifest) {
@@ -93,6 +92,7 @@ async function finish(manifest: Manifest) {
 
 let running = false;
 let lastNasId = 0;
+const retries = new ArchiveRetryState();
 const progress = {
   running: false, startedAt: null as string | null, finishedAt: null as string | null,
   currentFileName: null as string | null, currentPeriodStart: null as string | null, currentPeriodEnd: null as string | null,
@@ -104,7 +104,7 @@ export function getDirectArchiveStatus() {
     ? Math.max(0, Math.round(((progress.running ? Date.now() : Date.parse(progress.finishedAt!)) - Date.parse(progress.startedAt)) / 1000))
     : null };
 }
-export async function archiveStagedHours(now = Date.now()) {
+export async function archiveStagedHours(now = Date.now(), options: { retryFailed?: boolean } = {}) {
   if (running) return [];
   running = true;
   let didWork = false;
@@ -114,7 +114,8 @@ export async function archiveStagedHours(now = Date.now()) {
   const failed = (manifest: Manifest, error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
     blockedNas.add(manifest.sources[0].nasId);
-    errors.push(`NAS ${manifest.sources[0].nasId}: ${message}`);
+    retries.fail(manifest.id, `NAS ${manifest.sources[0].nasId}: ${message}`);
+    progress.lastError = [...errors, ...retries.messages()].slice(0, 3).join("; ");
     logger.error({ err: error, batchId: manifest.id }, "Archive part retained for recovery; other NAS devices may continue");
   };
   const finishWithProgress = async (manifest: Manifest) => {
@@ -123,11 +124,14 @@ export async function archiveStagedHours(now = Date.now()) {
       Object.assign(progress, { startedAt: new Date().toISOString(), finishedAt: null, completedCount: 0, lastError: null });
     }
     Object.assign(progress, { running: true, currentFileName: path.basename(manifest.key),
+      progressPercent: 0,
       currentPeriodStart: new Date(manifest.sources[0].periodStart).toISOString(),
       currentPeriodEnd: new Date(manifest.sources[0].periodEnd).toISOString() });
     const saved = await finish(manifest);
+    retries.clear(manifest.id);
     if (saved) results.push(saved);
     progress.completedCount++;
+    progress.progressPercent = 100;
   };
   try {
     return await withPipelineFiles(async () => {
@@ -146,13 +150,23 @@ export async function archiveStagedHours(now = Date.now()) {
         pending.push(manifest);
         blockedNas.add(manifest.sources[0].nasId);
       }
+      retries.retain(new Set(pending.map(manifest => manifest.id)));
       const deadline = Date.now() + 10000;
-      for (const manifest of pending) {
-        if (Date.now() >= deadline) break;
+      const attempted = new Set<string>();
+      const recover = async (manifest: Manifest) => {
+        attempted.add(manifest.id);
         try {
           await finishWithProgress(manifest);
           if (!pending.some(other => other !== manifest && other.sources[0].nasId === manifest.sources[0].nasId)) blockedNas.delete(manifest.sources[0].nasId);
         } catch (error) { failed(manifest, error); }
+      };
+      for (const manifest of pending) {
+        // Recover unseen crash leftovers first. Known failures wait until after
+        // fresh work, otherwise several five-minute failures can starve every
+        // healthy NAS even when their individual cooldowns have elapsed.
+        if (retries.has(manifest.id) && !options.retryFailed) continue;
+        if (Date.now() >= deadline) break;
+        await recover(manifest);
       }
       // Limit each poll's work; a busy exporter cannot hold this run forever.
       for (let batch = 0; batch < 200 && Date.now() < deadline; batch++) {
@@ -194,7 +208,14 @@ export async function archiveStagedHours(now = Date.now()) {
         try { await finishWithProgress(manifest); }
         catch (error) { failed(manifest, error); }
       }
-      progress.lastError = errors.length ? errors.slice(0, 3).join("; ") : null;
+      for (const manifest of pending) {
+        if (Date.now() >= deadline) break;
+        if (attempted.has(manifest.id) || !retries.has(manifest.id) ||
+            !retries.ready(manifest.id, options.retryFailed)) continue;
+        await recover(manifest);
+      }
+      const allErrors = [...errors, ...retries.messages()];
+      progress.lastError = allErrors.length ? allErrors.slice(0, 3).join("; ") : null;
       return results;
     });
   } catch (error) {

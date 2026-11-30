@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArchiveFailureNotice } from "@/components/archive-failure-notice";
 import {
   useGetArchives,
   getGetArchivesQueryKey,
@@ -297,6 +298,8 @@ export default function Archives() {
         />
       </div>
 
+      <ArchiveFailureNotice message={status?.lastError ?? null} running={status?.running ?? false} />
+
       {status?.running && (
         <div className="px-8 pb-4">
           <Card className="border-primary/30 bg-primary/5 shadow-sm">
@@ -329,8 +332,11 @@ export default function Archives() {
                     </span>
                   </span>
                   <span>
-                    <span className="font-medium text-foreground">{status.completedCount}</span> done
+                    <span className="font-medium text-foreground">{status.completedCount}</span> completed archives
                   </span>
+                  {status.progressPercent != null && (
+                    <span>Progress <span className="font-medium text-foreground">{Math.floor(status.progressPercent)}%</span></span>
+                  )}
                 </div>
               </div>
               <div className="mt-3 h-2 w-full rounded-full bg-muted overflow-hidden">

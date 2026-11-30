@@ -43,3 +43,17 @@ memory problem unresolved.
 gzip size or a promise of exactly one file per hour. Preserve bounded staging
 reads, backpressure, verified read-back, and exact cleanup. Do not combine or
 rewrite existing archives merely because the part-size policy changes.
+
+Known failed archive retries must yield to fresh work from healthy NAS devices,
+not merely have individual cooldowns. A timeout must wait for worker termination
+before recovery can reuse its output destination.
+
+**Why:** Ubuntu worker timeouts exposed a scheduling failure: several slow
+failures can outlast each other's cooldowns and monopolize successive polls.
+Termination is asynchronous, so rejecting immediately can allow an old worker
+to overlap a replacement writing the same temporary output.
+
+**How to apply:** Prioritize healthy work ahead of known failed retries, retain
+the frozen batch identity, and keep timeout diagnostics visible while waiting
+for termination. Cooldown state is only a scheduling hint; a restart never
+changes the verification requirements or authorizes cleanup.
