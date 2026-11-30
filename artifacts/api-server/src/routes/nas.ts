@@ -20,21 +20,9 @@ import {
   type NasFlowDeletionScope,
 } from "../lib/nas-flow-deletion";
 import type { Request, Response } from "express";
-import { getPipelineMetrics } from "../lib/pipeline-metrics";
+import { flowCountsByNas } from "../lib/nas-flow-counts";
 
 const router: IRouter = Router();
-
-async function flowCountsByNas(
-  nasIds: number[],
-): Promise<Map<number, number>> {
-  const map = new Map<number, number>();
-  if (nasIds.length === 0) return map;
-  const staging = await getPipelineMetrics();
-  for (const nas of staging.nasCounts) {
-    if (nasIds.includes(nas.nasId)) map.set(nas.nasId, nas.count);
-  }
-  return map;
-}
 
 function buildConfigCommands(
   ipAddress: string,
@@ -60,7 +48,7 @@ router.get("/nas", async (_req, res) => {
     .from(nasDevicesTable)
     .orderBy(nasDevicesTable.id);
   const counts = await flowCountsByNas(rows.map((r) => r.id));
-  res.json(rows.map((r) => serializeNas(r, counts.get(r.id) ?? 0)));
+  res.json(rows.map((r) => serializeNas(r, counts.get(r.id) ?? null)));
 });
 
 router.post("/nas", async (req, res): Promise<void> => {
@@ -104,7 +92,7 @@ router.get("/nas/:id", async (req, res): Promise<void> => {
     return;
   }
   const counts = await flowCountsByNas([row.id]);
-  res.json(serializeNas(row, counts.get(row.id) ?? 0));
+  res.json(serializeNas(row, counts.get(row.id) ?? null));
 });
 
 router.patch("/nas/:id", async (req, res): Promise<void> => {
@@ -146,7 +134,7 @@ router.patch("/nas/:id", async (req, res): Promise<void> => {
   }
   await recordAudit(req, "nas.update", `Updated NAS "${row.name}"`);
   const counts = await flowCountsByNas([row.id]);
-  res.json(serializeNas(row, counts.get(row.id) ?? 0));
+  res.json(serializeNas(row, counts.get(row.id) ?? null));
 });
 
 router.delete("/nas/:id", async (req, res): Promise<void> => {
@@ -193,7 +181,7 @@ router.patch("/nas/:id/status", async (req, res): Promise<void> => {
     `${parsed.data.enabled ? "Enabled" : "Disabled"} NAS "${row.name}"`,
   );
   const counts = await flowCountsByNas([row.id]);
-  res.json(serializeNas(row, counts.get(row.id) ?? 0));
+  res.json(serializeNas(row, counts.get(row.id) ?? null));
 });
 
 router.get("/nas/:id/config", async (req, res): Promise<void> => {

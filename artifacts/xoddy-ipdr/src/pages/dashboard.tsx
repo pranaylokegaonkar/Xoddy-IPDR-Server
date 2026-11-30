@@ -183,6 +183,13 @@ export default function Dashboard() {
               <button className="text-destructive underline" onClick={() => void pipelineQuery.refetch()}>
                 Staging statistics unavailable · Retry
               </button>
+            ) : pipelineStats?.stale ? (
+              <span className="text-amber-700">
+                Last known snapshot · {flowDateFormatter.format(new Date(pipelineStats.updatedAt))} IST.
+                {pipelineStats.archiveRunning ? " Compression is running." : ` ${pipelineStats.metricsError ?? "Refreshing…"}`}
+                <button className="ml-1 underline" onClick={() => void pipelineQuery.refetch()}>Refresh</button>
+                {pipelineStats.archiveError && <span className="block text-destructive">Archive error · originals retained. See Archives for details.</span>}
+              </span>
             ) : pipelineStats?.archiveError ? <span className="text-destructive">Archive error · originals retained. See Archives for details.</span>
               : pipelineStats ? <span>Per-NAS hourly staging · {pipelineStats.queuedPackets.toLocaleString()} packets awaiting routing</span> : "Reading staging statistics…"}
             action={
@@ -243,7 +250,8 @@ export default function Dashboard() {
             icon={Database}
             value={storageQuery.isLoading || pipelineQuery.isLoading ? null : storage && pipelineStats
               ? formatBytes(storage.currentBytes + pipelineStats.stagedBytes + pipelineStats.queuedPacketBytes) : "Unavailable"}
-            description={<span>Temporary staging + packet queue + legacy DB allocation{storage && pipelineStats &&
+            description={<span>{pipelineStats?.stale ? "Last known staging size + current legacy DB allocation" : "Temporary staging + packet queue + legacy DB allocation"}
+              {pipelineStats?.stale && <span className="mt-1 block text-amber-700">Staging as of {flowDateFormatter.format(new Date(pipelineStats.updatedAt))} IST · refreshing</span>}{storage && pipelineStats &&
               <span className="mt-1 block">Files: {formatBytes(pipelineStats.stagedBytes + pipelineStats.queuedPacketBytes)} · DB: {formatBytes(storage.currentBytes)}</span>}</span>}
             action={<ReclaimFlowSpace />}
           />

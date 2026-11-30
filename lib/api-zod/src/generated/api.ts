@@ -528,6 +528,8 @@ export const GetPipelineStatsResponse = zod.object({
   "updatedAt": zod.coerce.date(),
   "archiveRunning": zod.boolean(),
   "archiveError": zod.string().nullable(),
+  "stale": zod.boolean().describe('True when these are last-known statistics, not current counts. See updatedAt for the snapshot time.'),
+  "metricsError": zod.string().nullable(),
   "nasCounts": zod.array(zod.object({
   "nasId": zod.number(),
   "count": zod.number().min(getPipelineStatsResponseNasCountsItemCountMin)
@@ -857,7 +859,7 @@ export const GetNasListResponseItem = zod.object({
   "enabled": zod.boolean(),
   "status": zod.enum(['active', 'inactive', 'never']),
   "lastSeenAt": zod.coerce.date().nullish(),
-  "flowCount": zod.number().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals.'),
+  "flowCount": zod.number().nullable().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals. Null means current counts are unavailable; device details remain available.'),
   "createdAt": zod.coerce.date()
 })
 export const GetNasListResponse = zod.array(GetNasListResponseItem)
@@ -897,7 +899,7 @@ export const GetNasResponse = zod.object({
   "enabled": zod.boolean(),
   "status": zod.enum(['active', 'inactive', 'never']),
   "lastSeenAt": zod.coerce.date().nullish(),
-  "flowCount": zod.number().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals.'),
+  "flowCount": zod.number().nullable().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals. Null means current counts are unavailable; device details remain available.'),
   "createdAt": zod.coerce.date()
 })
 
@@ -932,7 +934,7 @@ export const UpdateNasResponse = zod.object({
   "enabled": zod.boolean(),
   "status": zod.enum(['active', 'inactive', 'never']),
   "lastSeenAt": zod.coerce.date().nullish(),
-  "flowCount": zod.number().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals.'),
+  "flowCount": zod.number().nullable().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals. Null means current counts are unavailable; device details remain available.'),
   "createdAt": zod.coerce.date()
 })
 
@@ -966,7 +968,7 @@ export const SetNasStatusResponse = zod.object({
   "enabled": zod.boolean(),
   "status": zod.enum(['active', 'inactive', 'never']),
   "lastSeenAt": zod.coerce.date().nullish(),
-  "flowCount": zod.number().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals.'),
+  "flowCount": zod.number().nullable().describe('Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals. Null means current counts are unavailable; device details remain available.'),
   "createdAt": zod.coerce.date()
 })
 

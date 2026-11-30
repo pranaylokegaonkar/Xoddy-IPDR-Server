@@ -20,7 +20,9 @@ export default function NasList() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   
-  const { data: nasList, isLoading } = useGetNasList({ query: { queryKey: getGetNasListQueryKey() } });
+  const { data: nasList, isLoading, isError, isFetching, refetch } = useGetNasList({
+    query: { queryKey: getGetNasListQueryKey(), retry: false, refetchInterval: 10_000 },
+  });
   
   const setStatus = useSetNasStatus();
   const deleteNas = useDeleteNas();
@@ -121,7 +123,7 @@ export default function NasList() {
     }
   };
 
-  const openFlowDelete = (nas: { id: number; name: string; flowCount: number }) => {
+  const openFlowDelete = (nas: { id: number; name: string }) => {
     setFlowDeleteScope("unarchived");
     setFlowDeleteNas({ id: nas.id, name: nas.name });
   };
@@ -223,6 +225,16 @@ export default function NasList() {
       )}
 
       <div className="flex-1 overflow-auto px-8 pb-8">
+        {isError ? (
+          <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+            <p>Unable to refresh NAS devices.{nasList ? " Showing the last loaded device details." : " Please retry; this does not mean your devices were deleted."}</p>
+            <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>Retry</Button>
+          </div>
+        ) : nasList?.some(nas => nas.flowCount == null) && (
+          <div role="status" className="mb-4 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+            NAS device details are available. Current staged-flow counts are unavailable while statistics refresh; they are not zero. This page retries automatically.
+          </div>
+        )}
         <Card className="shadow-sm border-border">
           <CardContent className="p-0">
             <Table>
@@ -240,6 +252,8 @@ export default function NasList() {
               <TableBody>
                 {isLoading ? (
                   <TableRow><TableCell colSpan={7} className="h-24 text-center">Loading...</TableCell></TableRow>
+                ) : isError && !nasList ? (
+                  <TableRow><TableCell colSpan={7} className="h-24 text-center text-destructive">Could not load NAS devices. Use Retry above.</TableCell></TableRow>
                 ) : nasList?.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="h-48 text-center">
@@ -277,7 +291,7 @@ export default function NasList() {
                       <TableCell className="text-xs text-muted-foreground">
                         {nas.lastSeenAt ? formatDistanceToNow(parseISO(nas.lastSeenAt), { addSuffix: true }) : 'Never'}
                       </TableCell>
-                      <TableCell className="font-mono text-xs">{nas.flowCount.toLocaleString()}</TableCell>
+                      <TableCell className="font-mono text-xs">{nas.flowCount == null ? <span className="text-muted-foreground">Unavailable</span> : nas.flowCount.toLocaleString()}</TableCell>
                       <TableCell className="text-right space-x-2">
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" onClick={() => openConfig(nas.id)} title="View Config">
                           <Terminal className="size-4" />

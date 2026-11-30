@@ -22,5 +22,9 @@ export interface PipelineStats {
   archiveRunning: boolean;
   /** @nullable */
   archiveError: string | null;
+  /** True when these are last-known statistics, not current counts. See updatedAt for the snapshot time. */
+  stale: boolean;
+  /** @nullable */
+  metricsError: string | null;
   nasCounts: PipelineNasCount[];
 }

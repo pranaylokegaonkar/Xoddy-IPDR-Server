@@ -21,7 +21,10 @@ export interface Nas {
   status: NasStatus;
   /** @nullable */
   lastSeenAt?: Date | null;
-  /** Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals. */
-  flowCount: number;
+  /**
+     * Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals. Null means current counts are unavailable; device details remain available.
+     * @nullable
+     */
+  flowCount: number | null;
   createdAt: Date;
 }

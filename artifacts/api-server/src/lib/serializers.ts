@@ -56,7 +56,7 @@ export function serializeArchiveLog(row: ArchiveLogRow) {
   };
 }
 
-export function serializeNas(row: NasDeviceRow, flowCount: number) {
+export function serializeNas(row: NasDeviceRow, flowCount: number | null) {
   return {
     id: row.id,
     name: row.name,

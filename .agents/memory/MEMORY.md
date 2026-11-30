@@ -21,3 +21,4 @@
 - [Per-NAS direct archives](direct-archive-policy.md) — user approved local hourly staging; verified archive receipts authorize exact cleanup, not blind bulk-delete retries.
 - [SSL activation boundary](ssl-domain-activation.md) — saving is not activation; Ubuntu HTTPS needs root opt-in and explicit confirmation, never a preview-side success claim.
 - [SMTP delivery uncertainty](email-delivery-policy.md) — unknown SMTP acceptance must not trigger blind retries; retained credentials stay bound to their SMTP identity.
+- [Operational metrics availability](operational-metrics-availability.md) — unknown staging counts must not hide NAS configuration; last-known snapshots need their original timestamp and stale labels.

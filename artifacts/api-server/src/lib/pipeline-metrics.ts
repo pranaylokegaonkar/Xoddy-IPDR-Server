@@ -4,17 +4,15 @@ import { stagedParts, walkFiles } from "./direct-stage";
 import { runtimeStateRoot } from "./runtime-state";
 import { withPipelineFiles, getDirectArchiveStatus } from "./direct-archive";
 import { logger } from "./logger";
+import { createPipelineMetricsCache } from "./pipeline-metrics-cache";
 
 type Snapshot = {
   stagedFlows: number; stagedBytes: number; queuedPackets: number; queuedPacketBytes: number;
   oldestStagedAt: string | null; updatedAt: string;
   nasCounts: Array<{ nasId: number; count: number }>;
 };
-let snapshot: Snapshot | undefined;
-let failure: unknown;
-let refreshing: Promise<void> | undefined;
-export function refreshPipelineMetrics() {
-  return refreshing ??= withPipelineFiles(async () => {
+async function readSnapshot(): Promise<Snapshot> {
+  return withPipelineFiles(async () => {
     const counts = new Map<number, number>();
     let stagedFlows = 0, stagedBytes = 0, queuedPackets = 0, queuedPacketBytes = 0;
     let oldestStagedAt: string | null = null;
@@ -40,18 +38,15 @@ export function refreshPipelineMetrics() {
         catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
       }
     }
-    snapshot = { stagedFlows, stagedBytes, queuedPackets, queuedPacketBytes, oldestStagedAt,
+    return { stagedFlows, stagedBytes, queuedPackets, queuedPacketBytes, oldestStagedAt,
       updatedAt: new Date().toISOString(), nasCounts: [...counts].map(([nasId, count]) => ({ nasId, count })) };
-    failure = undefined;
-  }).catch(error => { failure = error; logger.warn({ err: error }, "Staging metrics unavailable; counts will not be reported as zero"); })
-    .finally(() => { refreshing = undefined; });
+  });
 }
+const cache = createPipelineMetricsCache(readSnapshot,
+  error => logger.warn({ err: error }, "Staging metrics unavailable; counts will not be reported as zero"));
+export const refreshPipelineMetrics = cache.refresh;
 export async function getPipelineMetrics() {
-  if (!snapshot) void refreshPipelineMetrics();
-  if (!snapshot || failure || Date.now() - Date.parse(snapshot.updatedAt) > 30000) {
-    void refreshPipelineMetrics();
-    throw new Error("Staging statistics are initializing, stale, or unavailable");
-  }
+  const snapshot = cache.get();
   const archive = getDirectArchiveStatus();
   return { ...snapshot, archiveRunning: archive.running, archiveError: archive.lastError };
 }

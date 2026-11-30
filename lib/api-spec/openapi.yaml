@@ -1456,7 +1456,7 @@ components:
         count: { type: number, minimum: 0 }
     PipelineStats:
       type: object
-      required: [stagedFlows, stagedBytes, queuedPackets, queuedPacketBytes, oldestStagedAt, updatedAt, nasCounts, archiveRunning, archiveError]
+      required: [stagedFlows, stagedBytes, queuedPackets, queuedPacketBytes, oldestStagedAt, updatedAt, nasCounts, archiveRunning, archiveError, stale, metricsError]
       properties:
         stagedFlows: { type: number, minimum: 0 }
         stagedBytes: { type: number, minimum: 0 }
@@ -1466,6 +1466,10 @@ components:
         updatedAt: { type: string, format: date-time }
         archiveRunning: { type: boolean }
         archiveError: { type: ["string", "null"] }
+        stale:
+          type: boolean
+          description: True when these are last-known statistics, not current counts. See updatedAt for the snapshot time.
+        metricsError: { type: ["string", "null"] }
         nasCounts:
           type: array
           items: { $ref: "#/components/schemas/PipelineNasCount" }
@@ -1681,8 +1685,8 @@ components:
         status: { type: string, enum: [active, inactive, never] }
         lastSeenAt: { type: ["string", "null"], format: date-time }
         flowCount:
-          type: integer
-          description: Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals.
+          type: ["integer", "null"]
+          description: Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals. Null means current counts are unavailable; device details remain available.
         createdAt: { type: string, format: date-time }
     NasInput:
       type: object

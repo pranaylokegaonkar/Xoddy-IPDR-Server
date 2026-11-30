@@ -381,6 +381,10 @@ export interface PipelineStats {
   archiveRunning: boolean;
   /** @nullable */
   archiveError: string | null;
+  /** True when these are last-known statistics, not current counts. See updatedAt for the snapshot time. */
+  stale: boolean;
+  /** @nullable */
+  metricsError: string | null;
   nasCounts: PipelineNasCount[];
 }
 
@@ -672,8 +676,11 @@ export interface Nas {
   status: NasStatus;
   /** @nullable */
   lastSeenAt?: string | null;
-  /** Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals. */
-  flowCount: number;
+  /**
+     * Pending new flow records in per-NAS staging, excluding queued unrouted packets, archives and legacy database originals. Null means current counts are unavailable; device details remain available.
+     * @nullable
+     */
+  flowCount: number | null;
   createdAt: string;
 }
 
