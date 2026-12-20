@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, readdir } from "node:fs/promises";
+import { mkdtemp, rm, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DiskSpool } from "./disk-spool";
+import { DiskSpool, type QuarantineInfo } from "./disk-spool";
+import { PacketBatcher } from "./packet-batcher";
 import { interruptedDeletion, readDeletionCheckpoint, saveDeletionCheckpoint } from "./deletion-checkpoint";
 import { ARCHIVE_BATCH_RECORDS, encodeArchiveBatch } from "./archive-batch";
 import { gunzipSync } from "node:zlib";
@@ -102,4 +103,67 @@ test("checkpoint survives restart; unfinished deletion is NEVER reported as succ
     else process.env.XODDY_STATE_DIR = previous;
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("disk spool quarantines 0-byte and malformed json files without blocking valid backlog", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "xoddy-spool-quarantine-"));
+  try {
+    const received: number[] = [];
+    const quarantined: QuarantineInfo[] = [];
+    const spool = new DiskSpool<number>(
+      directory,
+      async (_id, value) => { received.push(value); },
+      undefined,
+      undefined,
+      { onQuarantine: (info) => quarantined.push(info) },
+    );
+    await writeFile(path.join(directory, "00000000-0000-0000-0000-000000000001.json"), "");
+    await writeFile(path.join(directory, "00000000-0000-0000-0000-000000000002.json"), '{"broken":');
+    spool.enqueue(101);
+    spool.enqueue(202);
+
+    const processed = await spool.drain();
+    assert.equal(processed, 2);
+    assert.deepEqual(received.sort((a, b) => a - b), [101, 202]);
+    assert.equal(quarantined.length, 2);
+    const quarantinedNames = (await readdir(path.join(directory, "quarantine"))).sort();
+    assert.deepEqual(quarantinedNames, [
+      "00000000-0000-0000-0000-000000000001.json",
+      "00000000-0000-0000-0000-000000000002.json",
+    ]);
+    const remainingJson = (await readdir(directory)).filter((name) => name.endsWith(".json"));
+    assert.equal(remainingJson.length, 0);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("packet batcher combines exporter flows, enforces global memory cap, and flushes on stop", () => {
+  const flushed: Array<{ srcAddress: string; flows: number[] }> = [];
+  const batcher = new PacketBatcher<number>((batch) => flushed.push(batch), {
+    maxFlowsPerBatch: 5,
+    maxBufferedFlows: 10,
+    flushIntervalMs: 5000,
+  });
+
+  // 3 small packets from router A stay buffered until hitting 5 flows.
+  batcher.add("10.0.0.1", [1, 2]);
+  batcher.add("10.0.0.1", [3, 4]);
+  assert.equal(flushed.length, 0);
+  batcher.add("10.0.0.1", [5, 6]);
+  assert.equal(flushed.length, 1);
+  assert.deepEqual(flushed[0], { srcAddress: "10.0.0.1", flows: [1, 2, 3, 4, 5] });
+  assert.equal(batcher.bufferedFlowCount, 1);
+
+  // Adding flows across multiple exporters triggers global cap eviction before growing unbounded.
+  batcher.add("10.0.0.2", [10, 11, 12, 13]);
+  batcher.add("10.0.0.3", [20, 21, 22, 23]);
+  batcher.add("10.0.0.4", [30, 31]);
+  assert.ok(batcher.bufferedFlowCount < 10);
+
+  // Stop flushes all remaining buffered flows synchronously.
+  batcher.stop();
+  assert.equal(batcher.bufferedFlowCount, 0);
+  const allFlows = flushed.flatMap((b) => b.flows).sort((a, b) => a - b);
+  assert.deepEqual(allFlows, [1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 20, 21, 22, 23, 30, 31]);
 });

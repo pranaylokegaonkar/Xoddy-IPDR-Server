@@ -3,6 +3,7 @@ import { eq, inArray, lt } from "drizzle-orm";
 import { db, collectorReceiptsTable } from "@workspace/db";
 import path from "node:path";
 import { DiskSpool } from "./disk-spool";
+import { PacketBatcher } from "./packet-batcher";
 import { runtimeStateRoot } from "./runtime-state";
 import { access } from "node:fs/promises";
 import { logger } from "./logger";
@@ -394,7 +395,27 @@ export function startCollector(): void {
       await db.delete(collectorReceiptsTable).where(inArray(collectorReceiptsTable.id, packetIds));
     },
     stageCollectorPackets,
+    {
+      onQuarantine: (info) => {
+        logger.warn(
+          { packetId: info.id, quarantinedTo: info.quarantinedTo, bytes: info.bytes, reason: info.reason },
+          "Quarantined malformed collector spool file; remaining backlog continues",
+        );
+      },
+    },
   );
+  let lastStageError = 0;
+  const logStageError = (err: unknown) => {
+    if (Date.now() - lastStageError > 5000) {
+      lastStageError = Date.now();
+      logger.error({ err }, "Failed to decode/stage flow packet; check local disk space and permissions");
+    }
+  };
+  const batcher = new PacketBatcher<ParsedFlow>(
+    (batch) => { spool.enqueue(batch); },
+    { maxFlowsPerBatch: 1000, maxBufferedFlows: 4000, flushIntervalMs: 1000, onError: logStageError },
+  );
+  batcher.start();
   let lastDrainError = 0;
   const drain = () => void spool.drain().catch((err) => {
     // Retain staged files for retry; do not create an unbounded promise backlog
@@ -435,11 +456,19 @@ export function startCollector(): void {
   socket.on("message", (msg, rinfo) => {
     try {
       const flows = parsePacket(msg, rinfo.address);
-      if (flows.length > 0) spool.enqueue({ srcAddress: rinfo.address, flows });
+      if (flows.length > 0) batcher.add(rinfo.address, flows);
     } catch (err) {
-      logger.error({ err }, "Failed to decode/stage flow packet; check local disk space and permissions");
+      logStageError(err);
     }
   });
+
+  const flushAndExit = (signal: NodeJS.Signals) => {
+    batcher.stop();
+    try { socket.close(); } catch { /* ignore */ }
+    process.kill(process.pid, signal);
+  };
+  process.once("SIGTERM", () => flushAndExit("SIGTERM"));
+  process.once("SIGINT", () => flushAndExit("SIGINT"));
 
   socket.on("error", (err) => {
     logger.error({ err }, "NetFlow collector socket error");
