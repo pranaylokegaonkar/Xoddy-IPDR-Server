@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Plus, Server, Edit, Trash2, Code, Terminal, CheckCircle2, XCircle, Copy, Eraser, Loader2 } from "lucide-react";
+import { Plus, Server, Edit, Trash2, Code, Terminal, CheckCircle2, XCircle, Copy, Eraser, Loader2, Search, X } from "lucide-react";
 import { formatDistanceToNow, parseISO } from "date-fns";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,24 @@ export default function NasList() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [selectedNasId, setSelectedNasId] = useState<number | null>(null);
+  const [nameFilter, setNameFilter] = useState("");
+  const [ipFilter, setIpFilter] = useState("");
+  const [versionFilter, setVersionFilter] = useState<string>("all");
+
+  const hasActiveFilters = nameFilter.trim() !== "" || ipFilter.trim() !== "" || versionFilter !== "all";
+  const clearFilters = () => {
+    setNameFilter("");
+    setIpFilter("");
+    setVersionFilter("all");
+  };
+  const filteredNasList = (nasList ?? []).filter((nas) => {
+    const nameQuery = nameFilter.trim().toLowerCase();
+    const ipQuery = ipFilter.trim().toLowerCase();
+    if (nameQuery && !nas.name.toLowerCase().includes(nameQuery)) return false;
+    if (ipQuery && !nas.ipAddress.toLowerCase().includes(ipQuery)) return false;
+    if (versionFilter !== "all" && nas.flowVersion.toLowerCase() !== versionFilter.toLowerCase()) return false;
+    return true;
+  });
 
   // Flow-data delete dialog: pick scope (unarchived only vs everything) per NAS.
   const [flowDeleteNas, setFlowDeleteNas] = useState<{ id: number; name: string } | null>(null);
@@ -248,6 +266,70 @@ export default function NasList() {
                   <TableHead className="font-mono text-xs">Staged Flows</TableHead>
                   <TableHead className="font-mono text-xs text-right">Actions</TableHead>
                 </TableRow>
+                <TableRow className="bg-muted/10 hover:bg-muted/10">
+                  <TableHead className="py-2" />
+                  <TableHead className="py-2">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                      <Input
+                        value={nameFilter}
+                        onChange={(e) => setNameFilter(e.target.value)}
+                        placeholder="Filter name..."
+                        aria-label="Filter by Name"
+                        className="h-8 pl-8 text-xs font-normal bg-background"
+                        data-testid="filter-nas-name"
+                      />
+                    </div>
+                  </TableHead>
+                  <TableHead className="py-2">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                      <Input
+                        value={ipFilter}
+                        onChange={(e) => setIpFilter(e.target.value)}
+                        placeholder="Filter IP..."
+                        aria-label="Filter by IP Address"
+                        className="h-8 pl-8 font-mono text-xs font-normal bg-background"
+                        data-testid="filter-nas-ip"
+                      />
+                    </div>
+                  </TableHead>
+                  <TableHead className="py-2">
+                    <Select value={versionFilter} onValueChange={setVersionFilter}>
+                      <SelectTrigger
+                        aria-label="Filter by Version"
+                        className="h-8 w-[110px] text-xs font-normal bg-background"
+                        data-testid="filter-nas-version"
+                      >
+                        <SelectValue placeholder="All" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All versions</SelectItem>
+                        <SelectItem value="v1">V1</SelectItem>
+                        <SelectItem value="v5">V5</SelectItem>
+                        <SelectItem value="v9">V9</SelectItem>
+                        <SelectItem value="ipfix">IPFIX</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </TableHead>
+                  <TableHead className="py-2" />
+                  <TableHead className="py-2" />
+                  <TableHead className="py-2 text-right">
+                    {hasActiveFilters && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+                        onClick={clearFilters}
+                        data-testid="button-clear-nas-filters"
+                      >
+                        <X className="size-3.5 mr-1" />
+                        Clear
+                      </Button>
+                    )}
+                  </TableHead>
+                </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading ? (
@@ -264,8 +346,17 @@ export default function NasList() {
                       </div>
                     </TableCell>
                   </TableRow>
+                ) : filteredNasList.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="h-36 text-center">
+                      <div className="flex flex-col items-center justify-center text-muted-foreground">
+                        <p className="text-sm">No NAS devices match the current filters</p>
+                        <Button variant="link" onClick={clearFilters} className="mt-1">Clear filters</Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
                 ) : (
-                  nasList?.map((nas) => (
+                  filteredNasList.map((nas) => (
                     <TableRow key={nas.id}>
                       <TableCell>
                         <div className="flex items-center gap-2">
