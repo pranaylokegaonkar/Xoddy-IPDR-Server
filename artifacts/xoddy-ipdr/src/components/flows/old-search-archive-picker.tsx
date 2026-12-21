@@ -199,11 +199,11 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
             <div className="space-y-2"><Label htmlFor="os-et">End time</Label>
               <Input id="os-et" type="time" value={endTime} disabled={find.isPending || prepare.isPending}
                 onChange={(e) => { setEndTime(e.target.value); clearResults(); }} /></div>
-            <div className="space-y-2"><Label>NAS</Label>
+            <div className="space-y-2 order-first xl:order-last"><Label>NAS</Label>
               <Select value={nasId} onValueChange={(value) => { setNasId(value); clearResults(); }}
                 disabled={nasLoading || find.isPending || prepare.isPending}>
                 <SelectTrigger><SelectValue placeholder="All NAS devices" /></SelectTrigger>
-                <SelectContent>
+                <SelectContent side="bottom" sideOffset={4}>
                   {nasOptions?.map((n) => (
                     <SelectItem key={n.id} value={String(n.id)}>{n.name}{n.ipAddress ? ` (${n.ipAddress})` : ""}</SelectItem>
                   ))}
