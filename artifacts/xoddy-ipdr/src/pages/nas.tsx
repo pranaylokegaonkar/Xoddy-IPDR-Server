@@ -460,19 +460,6 @@ export default function NasList() {
                         >
                           IPv6
                         </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                          onClick={() => nas.ipv6Address && void copyIp(nas.ipv6Address, "IPv6")}
-                          disabled={!nas.ipv6Address}
-                          title="Copy IPv6 address"
-                          aria-label={`Copy IPv6 address for ${nas.name}`}
-                          data-testid={`button-copy-nas-ipv6-action-${nas.id}`}
-                        >
-                          <Copy className="size-4" />
-                        </Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" onClick={() => openConfig(nas.id)} title="View Config">
                           <Terminal className="size-4" />
                         </Button>
@@ -709,15 +696,12 @@ function NasConfigModal({ isOpen, onClose, nasId }: { isOpen: boolean, onClose: 
   const { data: config, isLoading } = useGetNasConfig(nasId, { query: { enabled: isOpen && !!nasId, queryKey: getGetNasConfigQueryKey(nasId) } });
   const { toast } = useToast();
 
-  const handleCopy = () => {
-    if (config) {
-      const commands = [
-        "# IPv4 commands",
-        ...config.commands,
-        ...(config.ipv6Commands.length ? ["", "# IPv6 commands", ...config.ipv6Commands] : []),
-      ];
-      navigator.clipboard.writeText(commands.join('\n'));
-      toast({ title: "Copied to clipboard" });
+  const handleCopy = async (commands: string[], label: "IPv4" | "IPv6") => {
+    try {
+      await navigator.clipboard.writeText(commands.join("\n"));
+      toast({ title: `Copied ${label} commands` });
+    } catch {
+      toast({ title: "Copy failed", description: "Unable to write to clipboard.", variant: "destructive" });
     }
   };
 
@@ -733,26 +717,40 @@ function NasConfigModal({ isOpen, onClose, nasId }: { isOpen: boolean, onClose: 
           <div className="p-8 text-center">Loading...</div>
         ) : config ? (
           <div className="space-y-4">
-            <div className="rounded-md bg-zinc-950 p-4 relative font-mono text-sm text-zinc-50 overflow-auto">
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="absolute top-2 right-2 text-zinc-400 hover:text-white hover:bg-white/10 h-8 w-8"
-                onClick={handleCopy}
-              >
-                <Copy className="size-4" />
-              </Button>
-              <p className="mb-2 pr-8 text-xs font-semibold uppercase tracking-wide text-zinc-400">IPv4 Commands</p>
-              <pre className="whitespace-pre-wrap">
-                {config.commands.join('\n')}
-              </pre>
+            <div className="rounded-md bg-zinc-950 p-4 font-mono text-sm text-zinc-50 overflow-auto space-y-5">
+              <div className="relative pr-10">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-400">IPv4 Commands</p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute top-0 right-0 text-zinc-400 hover:text-white hover:bg-white/10 h-8 w-8"
+                  onClick={() => void handleCopy(config.commands, "IPv4")}
+                  title="Copy IPv4 commands"
+                  aria-label="Copy IPv4 commands"
+                  data-testid={`button-copy-ipv4-config-${nasId}`}
+                >
+                  <Copy className="size-4" />
+                </Button>
+                <pre className="whitespace-pre-wrap">{config.commands.join("\n")}</pre>
+              </div>
               {config.ipv6Commands.length > 0 && (
-                <>
-                  <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-sky-300">IPv6 Commands</p>
-                  <pre className="whitespace-pre-wrap">
-                    {config.ipv6Commands.join('\n')}
-                  </pre>
-                </>
+                <div className="relative border-t border-white/10 pt-4 pr-10">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-sky-300">IPv6 Commands</p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute top-3 right-0 text-sky-300 hover:text-white hover:bg-white/10 h-8 w-8"
+                    onClick={() => void handleCopy(config.ipv6Commands, "IPv6")}
+                    title="Copy IPv6 commands"
+                    aria-label="Copy IPv6 commands"
+                    data-testid={`button-copy-ipv6-config-${nasId}`}
+                  >
+                    <Copy className="size-4" />
+                  </Button>
+                  <pre className="whitespace-pre-wrap">{config.ipv6Commands.join("\n")}</pre>
+                </div>
               )}
             </div>
             {config.ipv6Commands.length === 0 && (
