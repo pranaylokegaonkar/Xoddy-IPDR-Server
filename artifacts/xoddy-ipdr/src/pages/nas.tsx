@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Plus, Server, Edit, Trash2, Code, Terminal, CheckCircle2, XCircle, Copy, Eraser, Loader2, Search, X, Globe } from "lucide-react";
+import { Plus, Server, Edit, Trash2, Code, Terminal, CheckCircle2, XCircle, Copy, Eraser, Loader2, Search, X } from "lucide-react";
 import { formatDistanceToNow, parseISO } from "date-fns";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -450,8 +450,7 @@ export default function NasList() {
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon"
-                          className={`h-8 w-8 ${nas.ipv6Enabled ? "bg-sky-500/10 text-sky-600 hover:bg-sky-500/20 hover:text-sky-700" : "text-muted-foreground"}`}
+                          className={`h-7 min-w-8 px-1.5 text-[10px] font-bold tracking-tight ${nas.ipv6Enabled ? "bg-sky-500/10 text-sky-600 hover:bg-sky-500/20 hover:text-sky-700" : "text-muted-foreground"}`}
                           onClick={() => toggleNasIpv6(nas)}
                           disabled={updateNas.isPending}
                           title={nas.ipv6Enabled ? "Disable IPv6" : "Enable IPv6"}
@@ -459,7 +458,7 @@ export default function NasList() {
                           aria-pressed={nas.ipv6Enabled}
                           data-testid={`button-toggle-nas-ipv6-${nas.id}`}
                         >
-                          <Globe className="size-4" />
+                          IPv6
                         </Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" onClick={() => openConfig(nas.id)} title="View Config">
                           <Terminal className="size-4" />
