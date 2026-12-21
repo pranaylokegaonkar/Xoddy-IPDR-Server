@@ -446,7 +446,7 @@ export default function NasList() {
                         {nas.lastSeenAt ? formatDistanceToNow(parseISO(nas.lastSeenAt), { addSuffix: true }) : 'Never'}
                       </TableCell>
                       <TableCell className="font-mono text-xs">{nas.flowCount == null ? <span className="text-muted-foreground">Unavailable</span> : nas.flowCount.toLocaleString()}</TableCell>
-                      <TableCell className="text-right space-x-2">
+                      <TableCell className="text-right whitespace-nowrap space-x-2">
                         <Button
                           type="button"
                           variant="ghost"
