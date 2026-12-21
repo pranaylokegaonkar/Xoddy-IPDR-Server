@@ -204,22 +204,12 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
                 disabled={nasLoading || find.isPending || prepare.isPending}>
                 <SelectTrigger><SelectValue placeholder="All NAS devices" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All NAS devices</SelectItem>
                   {nasOptions?.map((n) => (
                     <SelectItem key={n.id} value={String(n.id)}>{n.name}{n.ipAddress ? ` (${n.ipAddress})` : ""}</SelectItem>
                   ))}
+                  <SelectItem value="all">All NAS devices</SelectItem>
                 </SelectContent>
               </Select>
-              <Button
-                type="button"
-                variant={nasId === "all" ? "secondary" : "outline"}
-                size="sm"
-                className="w-full"
-                onClick={() => { setNasId("all"); clearResults(); }}
-                disabled={find.isPending || prepare.isPending}
-              >
-                All devices
-              </Button>
             </div>
             <div className="col-span-full flex flex-wrap items-center gap-2">
               <Button type="submit" disabled={!startIso || !endIso || !!rangeError || find.isPending}>
