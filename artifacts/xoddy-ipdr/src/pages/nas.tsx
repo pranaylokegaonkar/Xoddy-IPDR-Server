@@ -44,6 +44,14 @@ export default function NasList() {
     setIpFilter("");
     setVersionFilter("all");
   };
+  const copyIp = async (ip: string, label: "IPv4" | "IPv6") => {
+    try {
+      await navigator.clipboard.writeText(ip);
+      toast({ title: `Copied ${label} address`, description: ip });
+    } catch {
+      toast({ title: "Copy failed", description: "Unable to write to clipboard.", variant: "destructive" });
+    }
+  };
   const toggleNasIpv6 = (nas: { id: number; name: string; ipv6Enabled: boolean; ipv6Address: string | null }) => {
     if (!nas.ipv6Enabled) {
       setIpv6SetupNas(nas);
@@ -392,14 +400,42 @@ export default function NasList() {
                       </TableCell>
                       <TableCell className="font-medium">{nas.name}</TableCell>
                       <TableCell className="font-mono text-xs">
-                        <div>{nas.ipAddress}</div>
-                        {nas.ipv6Address && (
-                          <div
-                            className={`text-[11px] ${nas.ipv6Enabled ? "text-sky-600 dark:text-sky-400" : "text-muted-foreground line-through"}`}
-                            title={nas.ipv6Enabled ? "IPv6 enabled" : "IPv6 saved (disabled)"}
-                            data-testid={`text-nas-ipv6-${nas.id}`}
+                        <div className="flex items-center gap-1.5">
+                          <span>{nas.ipAddress}</span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-5 w-5 text-muted-foreground hover:text-foreground shrink-0"
+                            onClick={() => void copyIp(nas.ipAddress, "IPv4")}
+                            title="Copy IPv4 address"
+                            aria-label={`Copy IPv4 address for ${nas.name}`}
+                            data-testid={`button-copy-nas-ipv4-${nas.id}`}
                           >
-                            {nas.ipv6Address}
+                            <Copy className="size-3" />
+                          </Button>
+                        </div>
+                        {nas.ipv6Address && (
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span
+                              className={`text-[11px] ${nas.ipv6Enabled ? "text-sky-600 dark:text-sky-400" : "text-muted-foreground line-through"}`}
+                              title={nas.ipv6Enabled ? "IPv6 enabled" : "IPv6 saved (disabled)"}
+                              data-testid={`text-nas-ipv6-${nas.id}`}
+                            >
+                              {nas.ipv6Address}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-5 w-5 text-muted-foreground hover:text-foreground shrink-0"
+                              onClick={() => void copyIp(nas.ipv6Address!, "IPv6")}
+                              title="Copy IPv6 address"
+                              aria-label={`Copy IPv6 address for ${nas.name}`}
+                              data-testid={`button-copy-nas-ipv6-${nas.id}`}
+                            >
+                              <Copy className="size-3" />
+                            </Button>
                           </div>
                         )}
                       </TableCell>
