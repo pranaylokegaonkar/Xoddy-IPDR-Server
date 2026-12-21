@@ -12,6 +12,9 @@ export interface NasUpdate {
   name?: string;
   /** @minLength 1 */
   ipAddress?: string;
+  /** @nullable */
+  ipv6Address?: string | null;
+  ipv6Enabled?: boolean;
   location?: string;
   description?: string;
   flowVersion?: NasUpdateFlowVersion;

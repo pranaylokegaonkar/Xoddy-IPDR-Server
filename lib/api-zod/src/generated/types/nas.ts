@@ -13,6 +13,9 @@ export interface Nas {
   name: string;
   ipAddress: string;
   /** @nullable */
+  ipv6Address: string | null;
+  ipv6Enabled: boolean;
+  /** @nullable */
   location?: string | null;
   /** @nullable */
   description?: string | null;

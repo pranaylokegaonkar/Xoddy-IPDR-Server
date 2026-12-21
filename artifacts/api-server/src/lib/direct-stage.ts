@@ -2,11 +2,12 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { opendir, readFile, stat, access, unlink, mkdir, rename as renamePending } from "node:fs/promises";
 import { db, nasDevicesTable, collectorReceiptsTable } from "@workspace/db";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { atomicJson, syncDirectory, pruneEmptyParents } from "./local-archive-files";
 import { runtimeStateRoot } from "./runtime-state";
 import { ARCHIVE_WINDOW_MS, IST_OFFSET_MS, windowStartUtcMs } from "./archive-window";
 import { withRoutingFiles } from "./routing-lock";
+import { normalizeIPv6Address, normalizeIpAddress } from "./ip-address";
 
 export interface StagedFlow {
   id: string;
@@ -83,9 +84,25 @@ export async function stageCollectorPackets(packets: Array<{ id: string; value: 
   const receipts = await db.select({ id: collectorReceiptsTable.id }).from(collectorReceiptsTable)
     .where(inArray(collectorReceiptsTable.id, ids));
   const old = new Set(receipts.map(row => row.id));
+  const sourceAddresses = [...new Set(packets.map(p => p.value.srcAddress))];
   const devices = await db.select().from(nasDevicesTable)
-    .where(inArray(nasDevicesTable.ipAddress, [...new Set(packets.map(p => p.value.srcAddress))]));
-  const byAddress = new Map(devices.filter(d => d.enabled).map(d => [d.ipAddress, d]));
+    .where(or(
+      inArray(nasDevicesTable.ipAddress, sourceAddresses),
+      and(
+        eq(nasDevicesTable.ipv6Enabled, true),
+        inArray(nasDevicesTable.ipv6Address, sourceAddresses),
+      ),
+    ));
+  const byAddress = new Map<string, typeof devices[number]>();
+  for (const device of devices) {
+    if (!device.enabled) continue;
+    if (!normalizeIPv6Address(device.ipAddress)) {
+      byAddress.set(normalizeIpAddress(device.ipAddress), device);
+    }
+    if (device.ipv6Enabled && device.ipv6Address) {
+      byAddress.set(normalizeIpAddress(device.ipv6Address), device);
+    }
+  }
   const seen = new Set<number>();
   for (const packet of packets) {
     if (old.has(packet.id)) continue;
@@ -94,7 +111,7 @@ export async function stageCollectorPackets(packets: Array<{ id: string; value: 
     let marker: RoutingMarker | undefined;
     try { marker = JSON.parse(await readFile(markerPath, "utf8")); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    const nas = marker?.nas ?? byAddress.get(packet.value.srcAddress);
+    const nas = marker?.nas ?? byAddress.get(normalizeIpAddress(packet.value.srcAddress));
     if (!nas) continue; // New packets from unknown/disabled exporters are ignored.
     const inputHash = createHash("sha256").update(JSON.stringify(packet.value)).digest("hex");
     if (marker && marker.inputHash !== inputHash) throw new Error("Pending packet changed during routing; files retained");

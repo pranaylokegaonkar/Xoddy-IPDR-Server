@@ -668,6 +668,9 @@ export interface Nas {
   name: string;
   ipAddress: string;
   /** @nullable */
+  ipv6Address: string | null;
+  ipv6Enabled: boolean;
+  /** @nullable */
   location?: string | null;
   /** @nullable */
   description?: string | null;
@@ -699,6 +702,9 @@ export interface NasInput {
   name: string;
   /** @minLength 1 */
   ipAddress: string;
+  /** @nullable */
+  ipv6Address?: string | null;
+  ipv6Enabled?: boolean;
   location?: string;
   description?: string;
   flowVersion: NasInputFlowVersion;
@@ -720,6 +726,9 @@ export interface NasUpdate {
   name?: string;
   /** @minLength 1 */
   ipAddress?: string;
+  /** @nullable */
+  ipv6Address?: string | null;
+  ipv6Enabled?: boolean;
   location?: string;
   description?: string;
   flowVersion?: NasUpdateFlowVersion;
@@ -737,6 +746,7 @@ export interface NasConfig {
   collectorHost: string;
   collectorPort: number;
   commands: string[];
+  ipv6Commands: string[];
   notes: string;
 }
 

@@ -8,6 +8,7 @@ import { runtimeStateRoot } from "./runtime-state";
 import { access } from "node:fs/promises";
 import { logger } from "./logger";
 import { stageCollectorPackets } from "./direct-stage";
+import { normalizeIPv6Address, normalizeIpAddress } from "./ip-address";
 
 export function collectorPort(): number {
   const raw = process.env.NETFLOW_PORT;
@@ -30,7 +31,15 @@ export function advertisedHost(): string {
   );
 }
 
-interface ParsedFlow {
+export function advertisedIpv6Host(): string {
+  return process.env.NETFLOW_PUBLIC_IPV6 ?? "2001:df7:8980::33";
+}
+
+export function collectorIpv6Host(): string {
+  return process.env.NETFLOW_IPV6_HOST ?? "::";
+}
+
+export interface ParsedFlow {
   srcIp: string;
   dstIp: string;
   srcNatIp: string | null;
@@ -47,6 +56,11 @@ interface ParsedFlow {
 
 function ipFromBuffer(buf: Buffer, offset: number): string {
   return `${buf[offset]}.${buf[offset + 1]}.${buf[offset + 2]}.${buf[offset + 3]}`;
+}
+
+function ipFromIPv6Buffer(buf: Buffer, offset: number): string {
+  const words = Array.from({ length: 8 }, (_, index) => buf.readUInt16BE(offset + index * 2).toString(16));
+  return normalizeIPv6Address(words.join(":")) ?? "::";
 }
 
 // ---- NetFlow v1 (fixed format) ----
@@ -151,6 +165,8 @@ const F = {
   IPV4_SRC_ADDR: 8,
   L4_DST_PORT: 11,
   IPV4_DST_ADDR: 12,
+  IPV6_SRC_ADDR: 27,
+  IPV6_DST_ADDR: 28,
   FIRST_SWITCHED: 22,
   LAST_SWITCHED: 21,
   FLOW_START_MS: 152,
@@ -159,6 +175,8 @@ const F = {
   FLOW_END_SECONDS: 151,
   POST_NAT_SRC: 225,
   POST_NAT_DST: 226,
+  POST_NAT_SRC_IPV6: 281,
+  POST_NAT_DST_IPV6: 282,
 } as const;
 
 function decodeDataRecord(
@@ -210,11 +228,23 @@ function decodeDataRecord(
       case F.IPV4_DST_ADDR:
         flow.dstIp = ipFromBuffer(buf, pos);
         break;
+      case F.IPV6_SRC_ADDR:
+        if (length === 16) flow.srcIp = ipFromIPv6Buffer(buf, pos);
+        break;
+      case F.IPV6_DST_ADDR:
+        if (length === 16) flow.dstIp = ipFromIPv6Buffer(buf, pos);
+        break;
       case F.POST_NAT_SRC:
         flow.srcNatIp = ipFromBuffer(buf, pos);
         break;
       case F.POST_NAT_DST:
         flow.dstNatIp = ipFromBuffer(buf, pos);
+        break;
+      case F.POST_NAT_SRC_IPV6:
+        if (length === 16) flow.srcNatIp = ipFromIPv6Buffer(buf, pos);
+        break;
+      case F.POST_NAT_DST_IPV6:
+        if (length === 16) flow.dstNatIp = ipFromIPv6Buffer(buf, pos);
         break;
       case F.FIRST_SWITCHED:
         firstSwitched = readUInt(buf, pos, length);
@@ -363,7 +393,7 @@ function parseIpfix(msg: Buffer, exporter: string): ParsedFlow[] {
   return flows;
 }
 
-function parsePacket(msg: Buffer, exporter: string): ParsedFlow[] {
+export function parsePacket(msg: Buffer, exporter: string): ParsedFlow[] {
   if (msg.length < 2) return [];
   const version = msg.readUInt16BE(0);
   switch (version) {
@@ -383,7 +413,14 @@ function parsePacket(msg: Buffer, exporter: string): ParsedFlow[] {
 type StagedPacket = { srcAddress: string; flows: ParsedFlow[] };
 
 export function startCollector(): void {
-  const socket = dgram.createSocket("udp4");
+  const sockets = [
+    { socket: dgram.createSocket("udp4"), family: "IPv4" as const, host: collectorHost() },
+    {
+      socket: dgram.createSocket({ type: "udp6", ipv6Only: true }),
+      family: "IPv6" as const,
+      host: collectorIpv6Host(),
+    },
+  ];
   // Decode templates at receipt time, then stage decoded data locally. This
   // avoids losing exporter template context when a pending packet is replayed.
   const spool = new DiskSpool<StagedPacket>(
@@ -453,41 +490,47 @@ export function startCollector(): void {
   };
   setInterval(() => void pruneReceipts(), 60000).unref();
 
-  socket.on("message", (msg, rinfo) => {
+  const handleMessage = (msg: Buffer, rinfo: dgram.RemoteInfo) => {
     try {
-      const flows = parsePacket(msg, rinfo.address);
-      if (flows.length > 0) batcher.add(rinfo.address, flows);
+      const exporter = normalizeIpAddress(rinfo.address);
+      const flows = parsePacket(msg, exporter);
+      if (flows.length > 0) batcher.add(exporter, flows);
     } catch (err) {
       logStageError(err);
     }
-  });
+  };
 
   const flushAndExit = (signal: NodeJS.Signals) => {
     batcher.stop();
-    try { socket.close(); } catch { /* ignore */ }
+    for (const { socket } of sockets) {
+      try { socket.close(); } catch { /* ignore */ }
+    }
     process.kill(process.pid, signal);
   };
   process.once("SIGTERM", () => flushAndExit("SIGTERM"));
   process.once("SIGINT", () => flushAndExit("SIGINT"));
 
-  socket.on("error", (err) => {
-    logger.error({ err }, "NetFlow collector socket error");
-  });
-
-  socket.bind(collectorPort(), collectorHost(), () => {
-    try {
-      socket.setRecvBufferSize(16 * 1024 * 1024);
-      const receiveBufferBytes = socket.getRecvBufferSize();
-      logger.info({ receiveBufferBytes }, "Collector UDP receive buffer");
-      if (receiveBufferBytes < 16 * 1024 * 1024) {
-        logger.warn("UDP receive buffer was capped by the OS; review net.core.rmem_max on the collector host");
+  for (const { socket, family, host } of sockets) {
+    socket.on("message", handleMessage);
+    socket.on("error", (err) => {
+      if (family === "IPv6") {
+        logger.warn({ err, family }, "IPv6 collector socket unavailable; IPv4 collection continues");
+      } else {
+        logger.error({ err, family }, "IPv4 NetFlow collector socket error");
       }
-    } catch (err) {
-      logger.warn({ err }, "Unable to increase UDP receive buffer; using the OS default");
-    }
-    logger.info(
-      { port: collectorPort() },
-      "NetFlow/IPFIX collector listening (UDP)",
-    );
-  });
+    });
+    socket.bind(collectorPort(), host, () => {
+      try {
+        socket.setRecvBufferSize(16 * 1024 * 1024);
+        const receiveBufferBytes = socket.getRecvBufferSize();
+        logger.info({ family, receiveBufferBytes }, "Collector UDP receive buffer");
+        if (receiveBufferBytes < 16 * 1024 * 1024) {
+          logger.warn({ family }, "UDP receive buffer was capped by the OS; review net.core.rmem_max on the collector host");
+        }
+      } catch (err) {
+        logger.warn({ err, family }, "Unable to increase UDP receive buffer; using the OS default");
+      }
+      logger.info({ family, host, port: collectorPort() }, `${family} NetFlow/IPFIX collector listening (UDP)`);
+    });
+  }
 }

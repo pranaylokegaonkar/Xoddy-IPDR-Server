@@ -15,13 +15,15 @@ A MikroTik Traffic Flow (NetFlow/IPFIX) collector and IPDR (Internet Protocol De
   - `NETFLOW_PORT` (default `2055`) — UDP port the collector binds
   - `NETFLOW_HOST` (default `0.0.0.0`) — UDP bind address
   - `NETFLOW_PUBLIC_HOST` — the reachable host/IP advertised to routers in generated config commands (falls back to `REPLIT_DEV_DOMAIN`, then a `<collector-ip>` placeholder)
+  - `NETFLOW_IPV6_HOST` (default `::`) — IPv6 UDP bind address
+  - `NETFLOW_PUBLIC_IPV6` (default `2001:df7:8980::33`) — reachable IPv6 collector address advertised in generated MikroTik commands
   - `ARCHIVE_STORAGE_DIR` — optional absolute path to a Windows SMB share mounted on the Linux host; when configured, new archive files are copied there and their PostgreSQL payloads are cleared only after a successful write
   - `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` — override the default admin created on first run (defaults `admin` / `admin`)
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5; UDP collector via `node:dgram`
+- API: Express 5; IPv4 and IPv6 UDP collector via `node:dgram`
 - DB: PostgreSQL + Drizzle ORM
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
@@ -58,7 +60,7 @@ A MikroTik Traffic Flow (NetFlow/IPFIX) collector and IPDR (Internet Protocol De
 ## Product
 
 - Dashboard: 24h flow totals, data volume, active/inactive NAS, unread alerts, server resource usage (Disk Space + Memory/RAM used/free with a usage bar, polled every 10s from `GET /dashboard/system-resources`), flow-volume trend (24h), and top talkers (last 24h). Disk uses Node `fs.statfs(process.cwd())`; memory reads `/proc/meminfo` `MemTotal`/`MemAvailable` (matching `free -h`) and falls back to `os.totalmem()/freemem()`. (The "Top NAS Devices" widget was removed — it was an all-time full-table aggregate that didn't scale.) The Data Volume card has a **"Delete all stored data"** action: a confirm dialog fires `DELETE /flows`, which background-purges every already-archived `flow_records` row across **all** NAS (durable gzip archive files are kept; unarchived rows are left for the compression job), and a live progress banner polls `GET /flows/deletion-status`.
-- NAS devices: add, enable/disable, sync, generate copy-paste MikroTik `/ip traffic-flow` config per device (v1/v5/v9/IPFIX), and delete a device's flow data. The delete button opens a dialog to pick a scope: **Unarchived only** (`DELETE /nas/:id/flows`) removes only not-yet-compressed rows and keeps archived batches; **Everything** (`DELETE /nas/:id/flows/all`) removes all flow records (archived + unarchived) — the durable gzip archive files on the Archives page are kept, so no IPDR data is lost. (The Flows column counts archived + unarchived, so "Unarchived only" can legitimately delete 0 when a device's records are all already compressed — use "Everything" to purge those.) Both run in the background and the page shows a live progress banner (start time/elapsed, % complete, deleted/total, ETA) polled from `GET /nas/:id/flows/deletion-status`, mirroring the Archives compression banner.
+- NAS devices: add, enable/disable, sync, generate copy-paste MikroTik `/ip traffic-flow` config per device (v1/v5/v9/IPFIX), and delete a device's flow data. IPv6 can be enabled per NAS with its exporter address; View Config shows separate IPv4 and IPv6 command sets. NetFlow v9/IPFIX IPv6 address fields are decoded, while v1/v5 remain IPv4-only. The delete button opens a dialog to pick a scope: **Unarchived only** (`DELETE /nas/:id/flows`) removes only not-yet-compressed rows and keeps archived batches; **Everything** (`DELETE /nas/:id/flows/all`) removes all flow records (archived + unarchived) — the durable gzip archive files on the Archives page are kept, so no IPDR data is lost. (The Flows column counts archived + unarchived, so "Unarchived only" can legitimately delete 0 when a device's records are all already compressed — use "Everything" to purge those.) Both run in the background and the page shows a live progress banner (start time/elapsed, % complete, deleted/total, ETA) polled from `GET /nas/:id/flows/deletion-status`, mirroring the Archives compression banner.
 - Search Flows: filter by Src/Dst IP, NAT IPs, date, NAS, and start/end time-of-day; export results as text or Excel.
 - Archives: list of compressed per-NAS 2h batches (with NAS name/IP column) showing record counts and compression ratios, plus a live progress banner during a run (current file/window, elapsed, estimated remaining, % complete, files done) polled from `GET /archives/compress/status`. Rows support checkbox select / select-all + bulk delete, per-row delete, and per-row download of the gzip file (`GET /archives/:id/download`, authed via Bearer token).
 - Users & user types; Notifications including "no records generating" alerts.

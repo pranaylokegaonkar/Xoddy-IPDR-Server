@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Plus, Server, Edit, Trash2, Code, Terminal, CheckCircle2, XCircle, Copy, Eraser, Loader2, Search, X } from "lucide-react";
+import { Plus, Server, Edit, Trash2, Code, Terminal, CheckCircle2, XCircle, Copy, Eraser, Loader2, Search, X, Globe } from "lucide-react";
 import { formatDistanceToNow, parseISO } from "date-fns";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -25,6 +25,7 @@ export default function NasList() {
   });
   
   const setStatus = useSetNasStatus();
+  const updateNas = useUpdateNas();
   const deleteNas = useDeleteNas();
   const deleteNasFlows = useDeleteNasFlows();
   const deleteAllNasFlows = useDeleteAllNasFlows();
@@ -32,6 +33,7 @@ export default function NasList() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [selectedNasId, setSelectedNasId] = useState<number | null>(null);
+  const [ipv6SetupNas, setIpv6SetupNas] = useState<{ id: number; name: string; ipv6Address: string | null } | null>(null);
   const [nameFilter, setNameFilter] = useState("");
   const [ipFilter, setIpFilter] = useState("");
   const [versionFilter, setVersionFilter] = useState<string>("all");
@@ -41,6 +43,20 @@ export default function NasList() {
     setNameFilter("");
     setIpFilter("");
     setVersionFilter("all");
+  };
+  const toggleNasIpv6 = (nas: { id: number; name: string; ipv6Enabled: boolean; ipv6Address: string | null }) => {
+    if (!nas.ipv6Enabled) {
+      setIpv6SetupNas(nas);
+      return;
+    }
+    updateNas.mutate({ id: nas.id, data: { ipv6Enabled: false } }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetNasListQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetNasConfigQueryKey(nas.id) });
+        toast({ title: "IPv6 disabled", description: `IPv6 export disabled for ${nas.name}. The saved IPv6 address is retained.` });
+      },
+      onError: (error) => toast({ title: "Could not disable IPv6", description: error.message, variant: "destructive" }),
+    });
   };
   const filteredNasList = (nasList ?? []).filter((nas) => {
     const nameQuery = nameFilter.trim().toLowerCase();
@@ -384,6 +400,20 @@ export default function NasList() {
                       </TableCell>
                       <TableCell className="font-mono text-xs">{nas.flowCount == null ? <span className="text-muted-foreground">Unavailable</span> : nas.flowCount.toLocaleString()}</TableCell>
                       <TableCell className="text-right space-x-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className={`h-8 w-8 ${nas.ipv6Enabled ? "bg-sky-500/10 text-sky-600 hover:bg-sky-500/20 hover:text-sky-700" : "text-muted-foreground"}`}
+                          onClick={() => toggleNasIpv6(nas)}
+                          disabled={updateNas.isPending}
+                          title={nas.ipv6Enabled ? "Disable IPv6" : "Enable IPv6"}
+                          aria-label={`${nas.ipv6Enabled ? "Disable" : "Enable"} IPv6 for ${nas.name}`}
+                          aria-pressed={nas.ipv6Enabled}
+                          data-testid={`button-toggle-nas-ipv6-${nas.id}`}
+                        >
+                          <Globe className="size-4" />
+                        </Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" onClick={() => openConfig(nas.id)} title="View Config">
                           <Terminal className="size-4" />
                         </Button>
@@ -446,6 +476,13 @@ export default function NasList() {
           onClose={() => setIsFormOpen(false)} 
           nasId={selectedNasId} 
           existingNas={nasList?.find(n => n.id === selectedNasId)}
+        />
+      )}
+
+      {ipv6SetupNas && (
+        <NasIpv6SetupModal
+          nas={ipv6SetupNas}
+          onClose={() => setIpv6SetupNas(null)}
         />
       )}
 
@@ -551,13 +588,76 @@ function NasFormModal({ isOpen, onClose, nasId, existingNas }: any) {
   );
 }
 
+function NasIpv6SetupModal({
+  nas,
+  onClose,
+}: {
+  nas: { id: number; name: string; ipv6Address: string | null };
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const updateNas = useUpdateNas();
+  const [ipv6Address, setIpv6Address] = useState(nas.ipv6Address ?? "");
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    updateNas.mutate({ id: nas.id, data: { ipv6Address: ipv6Address.trim(), ipv6Enabled: true } }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetNasListQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetNasConfigQueryKey(nas.id) });
+        toast({ title: "IPv6 enabled", description: `IPv6 commands are ready for ${nas.name}.` });
+        onClose();
+      },
+      onError: (error) => toast({ title: "Could not enable IPv6", description: error.message, variant: "destructive" }),
+    });
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !updateNas.isPending) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Enable IPv6 for {nas.name}</DialogTitle>
+          <DialogDescription>Enter the MikroTik router’s IPv6 source address. Use one address without a prefix length such as /126.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="nas-ipv6-address">MikroTik IPv6 address</Label>
+            <Input
+              id="nas-ipv6-address"
+              value={ipv6Address}
+              onChange={(event) => setIpv6Address(event.target.value)}
+              placeholder="e.g. 2001:df7:8980::2"
+              autoComplete="off"
+              required
+              aria-label="MikroTik IPv6 address"
+              data-testid={`input-nas-ipv6-address-${nas.id}`}
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={updateNas.isPending}>Cancel</Button>
+            <Button type="submit" disabled={updateNas.isPending} data-testid={`button-save-nas-ipv6-${nas.id}`}>
+              {updateNas.isPending ? "Saving..." : "Enable IPv6"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function NasConfigModal({ isOpen, onClose, nasId }: { isOpen: boolean, onClose: () => void, nasId: number }) {
   const { data: config, isLoading } = useGetNasConfig(nasId, { query: { enabled: isOpen && !!nasId, queryKey: getGetNasConfigQueryKey(nasId) } });
   const { toast } = useToast();
 
   const handleCopy = () => {
-    if (config?.commands) {
-      navigator.clipboard.writeText(config.commands.join('\n'));
+    if (config) {
+      const commands = [
+        "# IPv4 commands",
+        ...config.commands,
+        ...(config.ipv6Commands.length ? ["", "# IPv6 commands", ...config.ipv6Commands] : []),
+      ];
+      navigator.clipboard.writeText(commands.join('\n'));
       toast({ title: "Copied to clipboard" });
     }
   };
@@ -583,10 +683,22 @@ function NasConfigModal({ isOpen, onClose, nasId }: { isOpen: boolean, onClose: 
               >
                 <Copy className="size-4" />
               </Button>
+              <p className="mb-2 pr-8 text-xs font-semibold uppercase tracking-wide text-zinc-400">IPv4 Commands</p>
               <pre className="whitespace-pre-wrap">
                 {config.commands.join('\n')}
               </pre>
+              {config.ipv6Commands.length > 0 && (
+                <>
+                  <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-sky-300">IPv6 Commands</p>
+                  <pre className="whitespace-pre-wrap">
+                    {config.ipv6Commands.join('\n')}
+                  </pre>
+                </>
+              )}
             </div>
+            {config.ipv6Commands.length === 0 && (
+              <p className="text-sm text-muted-foreground">IPv6 is disabled for this NAS. Enable it from the table to generate IPv6 commands.</p>
+            )}
             {config.notes && (
               <p className="text-sm text-muted-foreground">{config.notes}</p>
             )}

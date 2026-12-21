@@ -10,6 +10,8 @@ export const nasDevicesTable = pgTable("nas_devices", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   ipAddress: text("ip_address").notNull(),
+  ipv6Address: text("ipv6_address"),
+  ipv6Enabled: boolean("ipv6_enabled").notNull().default(false),
   location: text("location"),
   description: text("description"),
   flowVersion: text("flow_version").notNull().default("v9"),

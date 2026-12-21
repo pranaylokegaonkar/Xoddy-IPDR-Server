@@ -61,6 +61,8 @@ export function serializeNas(row: NasDeviceRow, flowCount: number | null) {
     id: row.id,
     name: row.name,
     ipAddress: row.ipAddress,
+    ipv6Address: row.ipv6Address,
+    ipv6Enabled: row.ipv6Enabled,
     location: row.location,
     description: row.description,
     flowVersion: row.flowVersion as "v1" | "v5" | "v9" | "ipfix",

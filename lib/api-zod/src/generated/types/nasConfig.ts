@@ -13,5 +13,6 @@ export interface NasConfig {
   collectorHost: string;
   collectorPort: number;
   commands: string[];
+  ipv6Commands: string[];
   notes: string;
 }

@@ -12,7 +12,9 @@ import {
   GetNasConfigParams,
 } from "@workspace/api-zod";
 import { serializeNas } from "../lib/serializers";
-import { collectorPort, advertisedHost } from "../lib/collector";
+import { collectorPort, advertisedHost, advertisedIpv6Host } from "../lib/collector";
+import { normalizeIPv6Address } from "../lib/ip-address";
+import { buildNasConfigCommands } from "../lib/nas-config";
 import { recordAudit } from "../lib/audit";
 import {
   startNasFlowDeletion,
@@ -23,24 +25,6 @@ import type { Request, Response } from "express";
 import { flowCountsByNas } from "../lib/nas-flow-counts";
 
 const router: IRouter = Router();
-
-function buildConfigCommands(
-  ipAddress: string,
-  flowVersion: string,
-): { commands: string[]; notes: string } {
-  const version =
-    flowVersion === "ipfix" ? "ipfix" : flowVersion.replace("v", "");
-  const commands = [
-    "/ip traffic-flow set enabled=yes interfaces=all active-flow-timeout=1m inactive-flow-timeout=15s",
-    `/ip traffic-flow target add dst-address=${advertisedHost()} src-address=${ipAddress} port=${collectorPort()} version=${version} v9-template-refresh=20 v9-template-timeout=30m`,
-    "/ip traffic-flow print",
-  ];
-  const notes =
-    "Paste these commands into the MikroTik terminal (or Winbox > New Terminal). " +
-    "Ensure the router can reach the collector host over UDP on the listed port. " +
-    "Records will appear on the dashboard within a few minutes of the first exported flow.";
-  return { commands, notes };
-}
 
 router.get("/nas", async (_req, res) => {
   const rows = await db
@@ -58,11 +42,22 @@ router.post("/nas", async (req, res): Promise<void> => {
     return;
   }
   const body = parsed.data;
+  const ipv6Address = body.ipv6Address ? normalizeIPv6Address(body.ipv6Address) : null;
+  if (body.ipv6Address && !ipv6Address) {
+    res.status(400).json({ error: "Enter a valid IPv6 address without a prefix length." });
+    return;
+  }
+  if (body.ipv6Enabled && !ipv6Address) {
+    res.status(400).json({ error: "Enter the MikroTik IPv6 address to enable IPv6." });
+    return;
+  }
   const [row] = await db
     .insert(nasDevicesTable)
     .values({
       name: body.name,
       ipAddress: body.ipAddress,
+      ipv6Address,
+      ipv6Enabled: body.ipv6Enabled ?? false,
       location: body.location ?? null,
       description: body.description ?? null,
       flowVersion: body.flowVersion,
@@ -108,8 +103,25 @@ router.patch("/nas/:id", async (req, res): Promise<void> => {
   }
   const body = parsed.data;
   const updates: Record<string, unknown> = {};
+  const ipv6Address = typeof body.ipv6Address === "string"
+    ? normalizeIPv6Address(body.ipv6Address)
+    : body.ipv6Address;
+  if (typeof body.ipv6Address === "string" && !ipv6Address) {
+    res.status(400).json({ error: "Enter a valid IPv6 address without a prefix length." });
+    return;
+  }
+  if (body.ipv6Address === null && body.ipv6Enabled !== false) {
+    res.status(400).json({ error: "Disable IPv6 before clearing its address." });
+    return;
+  }
+  if (body.ipv6Enabled === true && (typeof ipv6Address !== "string" || !ipv6Address)) {
+    res.status(400).json({ error: "Enter the MikroTik IPv6 address to enable IPv6." });
+    return;
+  }
   if (body.name !== undefined) updates.name = body.name;
   if (body.ipAddress !== undefined) updates.ipAddress = body.ipAddress;
+  if (body.ipv6Address !== undefined) updates.ipv6Address = ipv6Address;
+  if (body.ipv6Enabled !== undefined) updates.ipv6Enabled = body.ipv6Enabled;
   if (body.location !== undefined) updates.location = body.location;
   if (body.description !== undefined) updates.description = body.description;
   if (body.flowVersion !== undefined) updates.flowVersion = body.flowVersion;
@@ -198,7 +210,15 @@ router.get("/nas/:id/config", async (req, res): Promise<void> => {
     res.status(404).json({ error: "NAS not found" });
     return;
   }
-  const { commands, notes } = buildConfigCommands(row.ipAddress, row.flowVersion);
+  const { commands, ipv6Commands, notes } = buildNasConfigCommands({
+    ipAddress: row.ipAddress,
+    ipv6Address: row.ipv6Address,
+    ipv6Enabled: row.ipv6Enabled,
+    flowVersion: row.flowVersion,
+    collectorHost: advertisedHost(),
+    collectorIpv6Host: advertisedIpv6Host(),
+    collectorPort: collectorPort(),
+  });
   res.json({
     nasId: row.id,
     nasName: row.name,
@@ -206,6 +226,7 @@ router.get("/nas/:id/config", async (req, res): Promise<void> => {
     collectorHost: advertisedHost(),
     collectorPort: collectorPort(),
     commands,
+    ipv6Commands,
     notes,
   });
 });

@@ -853,6 +853,8 @@ export const GetNasListResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "ipAddress": zod.string(),
+  "ipv6Address": zod.string().nullable(),
+  "ipv6Enabled": zod.boolean(),
   "location": zod.string().nullish(),
   "description": zod.string().nullish(),
   "flowVersion": zod.enum(['v1', 'v5', 'v9', 'ipfix']),
@@ -875,6 +877,8 @@ export const GetNasListResponse = zod.array(GetNasListResponseItem)
 export const CreateNasBody = zod.object({
   "name": zod.string().min(1),
   "ipAddress": zod.string().min(1),
+  "ipv6Address": zod.string().nullish(),
+  "ipv6Enabled": zod.boolean().optional(),
   "location": zod.string().optional(),
   "description": zod.string().optional(),
   "flowVersion": zod.enum(['v1', 'v5', 'v9', 'ipfix']),
@@ -893,6 +897,8 @@ export const GetNasResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "ipAddress": zod.string(),
+  "ipv6Address": zod.string().nullable(),
+  "ipv6Enabled": zod.boolean(),
   "location": zod.string().nullish(),
   "description": zod.string().nullish(),
   "flowVersion": zod.enum(['v1', 'v5', 'v9', 'ipfix']),
@@ -918,6 +924,8 @@ export const UpdateNasParams = zod.object({
 export const UpdateNasBody = zod.object({
   "name": zod.string().min(1).optional(),
   "ipAddress": zod.string().min(1).optional(),
+  "ipv6Address": zod.string().nullish(),
+  "ipv6Enabled": zod.boolean().optional(),
   "location": zod.string().optional(),
   "description": zod.string().optional(),
   "flowVersion": zod.enum(['v1', 'v5', 'v9', 'ipfix']).optional(),
@@ -928,6 +936,8 @@ export const UpdateNasResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "ipAddress": zod.string(),
+  "ipv6Address": zod.string().nullable(),
+  "ipv6Enabled": zod.boolean(),
   "location": zod.string().nullish(),
   "description": zod.string().nullish(),
   "flowVersion": zod.enum(['v1', 'v5', 'v9', 'ipfix']),
@@ -962,6 +972,8 @@ export const SetNasStatusResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "ipAddress": zod.string(),
+  "ipv6Address": zod.string().nullable(),
+  "ipv6Enabled": zod.boolean(),
   "location": zod.string().nullish(),
   "description": zod.string().nullish(),
   "flowVersion": zod.enum(['v1', 'v5', 'v9', 'ipfix']),
@@ -987,6 +999,7 @@ export const GetNasConfigResponse = zod.object({
   "collectorHost": zod.string(),
   "collectorPort": zod.number(),
   "commands": zod.array(zod.string()),
+  "ipv6Commands": zod.array(zod.string()),
   "notes": zod.string()
 })
 
