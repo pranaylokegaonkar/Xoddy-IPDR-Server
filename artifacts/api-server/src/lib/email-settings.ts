@@ -75,8 +75,12 @@ export function safeEmailConfig(config: StoredEmailConfig): EmailSettingsConfig 
     hasPassword: !!config.password, revision: config.revision, savedAt: config.savedAt };
 }
 export function emailSendingPaused() {
-  return process.env.XODDY_EMAIL_PAUSED === "true" ||
-    (process.env.NODE_ENV !== "production" && process.env.XODDY_EMAIL_ALLOW_PREVIEW !== "true");
+  if (process.env.XODDY_EMAIL_PAUSED === "true") return true;
+  if (process.env.NODE_ENV === "production") return false;
+  if (process.env.XODDY_EMAIL_ALLOW_PREVIEW === "true") return false;
+  const until = Number(process.env.XODDY_EMAIL_ALLOW_PREVIEW_UNTIL);
+  if (Number.isFinite(until) && Date.now() < until) return false;
+  return true;
 }
 
 export function createEmailStore(directory = path.join(runtimeStateRoot(), "email")) {
