@@ -209,7 +209,18 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
                     <SelectItem key={n.id} value={String(n.id)}>{n.name}{n.ipAddress ? ` (${n.ipAddress})` : ""}</SelectItem>
                   ))}
                 </SelectContent>
-              </Select></div>
+              </Select>
+              <Button
+                type="button"
+                variant={nasId === "all" ? "secondary" : "outline"}
+                size="sm"
+                className="w-full"
+                onClick={() => { setNasId("all"); clearResults(); }}
+                disabled={find.isPending || prepare.isPending}
+              >
+                All devices
+              </Button>
+            </div>
             <div className="col-span-full flex flex-wrap items-center gap-2">
               <Button type="submit" disabled={!startIso || !endIso || !!rangeError || find.isPending}>
                 {find.isPending ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Search className="size-4 mr-2" />}
