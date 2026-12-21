@@ -5,7 +5,6 @@ import {
   getGetArchivesQueryKey,
   getGetArchiveCoverageQueryKey,
   getGetArchiveNasOptionsQueryKey,
-  useRunCompression,
   useGetCompressionStatus,
   getGetCompressionStatusQueryKey,
   useDeleteArchive,
@@ -19,7 +18,7 @@ import { ArchiveDeletionControls } from "@/components/archives/archive-deletion-
 import { ArchiveUpload } from "@/components/archives/archive-upload";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Archive as ArchiveIcon, FileArchive, Loader2, Zap, Download, Trash2 } from "lucide-react";
+import { Archive as ArchiveIcon, FileArchive, Loader2, Download, Trash2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { getToken } from "@/lib/token";
@@ -89,7 +88,6 @@ export default function Archives() {
     wasRunning.current = !!status?.running;
   }, [status?.running, queryClient]);
 
-  const runCompression = useRunCompression();
   const deleteArchive = useDeleteArchive();
 
   // Row selection for bulk delete.
@@ -223,19 +221,6 @@ export default function Archives() {
     return `${sec}s`;
   };
 
-  const handleRunCompression = () => {
-    runCompression.mutate(undefined, {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getGetArchivesQueryKey() });
-        queryClient.invalidateQueries({ queryKey: getGetCompressionStatusQueryKey() });
-        toast({ title: "Compression Started", description: "Background job has been triggered." });
-      },
-      onError: (err: any) => {
-        toast({ title: "Error", description: err.message, variant: "destructive" });
-      }
-    });
-  };
-
   const formatBytes = (bytes: number) => {
     if (bytes === 0) return '0 B';
     const k = 1024;
@@ -268,17 +253,6 @@ export default function Archives() {
             onChanged={refreshArchives}
             onBusyChange={setBulkDeleting}
           />
-          <Button
-            onClick={handleRunCompression}
-            disabled={runCompression.isPending || status?.running}
-          >
-            {status?.running ? (
-              <Loader2 className="size-4 mr-2 animate-spin" />
-            ) : (
-              <Zap className="size-4 mr-2" />
-            )}
-            {status?.running ? "Compressing…" : "Compress Now"}
-          </Button>
         </div>
       </div>
 
