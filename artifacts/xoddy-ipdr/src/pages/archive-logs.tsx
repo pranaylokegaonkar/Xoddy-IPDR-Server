@@ -57,6 +57,11 @@ function eventMeta(event: string): { label: string; icon: React.ReactNode } {
         label: "Compression complete",
         icon: <CheckCircle2 className="size-3 mr-1" />,
       };
+    case "compression.direct.complete":
+      return {
+        label: "Direct archive complete",
+        icon: <CheckCircle2 className="size-3 mr-1" />,
+      };
     case "compression.error":
       return {
         label: "Compression error",

@@ -58,6 +58,8 @@ function archiveFileName(
 
 export interface CompressionResult {
   fileName: string;
+  nasName?: string | null;
+  nasIp?: string | null;
   recordCount: number;
   originalBytes: number;
   compressedBytes: number;
@@ -353,7 +355,7 @@ async function compressBacklog(): Promise<CompressionResult[]> {
           "Verified archive and removed its original flow rows",
         );
 
-        created.push(archive);
+        created.push({ ...archive, nasName, nasIp });
       }
 
       return created;
@@ -372,11 +374,17 @@ async function compressBacklog(): Promise<CompressionResult[]> {
       (sum, r) => sum + r.recordCount,
       0,
     );
+    const nasSummary = [...new Map(
+      windowResults.map((archive) => [
+        `${archive.nasName ?? "Unknown NAS"}\u0000${archive.nasIp ?? "IP unavailable"}`,
+        `${archive.nasName ?? "Unknown NAS"} (${archive.nasIp ?? "IP unavailable"})`,
+      ]),
+    ).values()].join("; ");
     const { date, time } = istDateTimeStamp(windowStartMs);
     await recordArchiveLog(
       "info",
       "compression.window",
-      `Archived ${date} ${time} IST window: ${windowResults.length} file(s), ${windowRecordCount} record(s)`,
+      `Archived ${date} ${time} IST window: ${windowResults.length} file(s), ${windowRecordCount} record(s). NAS: ${nasSummary}`,
     );
   }
 
@@ -455,7 +463,22 @@ export function startJobs(): void {
   // Direct staging does not need a database aggregate to discover closed hours.
   // A short poll recovers closed windows even on frequently restarted hosts.
   const runDirect = () => void archiveStagedHours().then(async results => {
-    if (results.length) await recordArchiveLog("info", "compression.direct.complete", `Processed ${results.length} direct archive part(s); verified source cleanup completed`);
+    if (results.length) {
+      const nasGroups = new Map<string, { name: string; ip: string }>();
+      for (const archive of results) {
+        const name = archive.nasName ?? `NAS ${archive.nasId ?? "unknown"}`;
+        const ip = archive.nasIp ?? "IP unavailable";
+        nasGroups.set(`${name}\u0000${ip}`, { name, ip });
+      }
+      const nasSummary = [...nasGroups.values()]
+        .map(({ name, ip }) => `${name} (${ip})`)
+        .join("; ");
+      await recordArchiveLog(
+        "info",
+        "compression.direct.complete",
+        `Processed ${results.length} direct archive part(s); verified source cleanup completed. NAS: ${nasSummary}`,
+      );
+    }
     await refreshPipelineMetrics();
   }).catch(err => {
     logger.error({ err }, "Direct archive maintenance failed; inspect archive status before retrying. Sources are removed only after verified registration.");

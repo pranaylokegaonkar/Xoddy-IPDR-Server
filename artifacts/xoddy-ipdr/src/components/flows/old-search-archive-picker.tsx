@@ -25,9 +25,12 @@ import {
 
 export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSearchSession) => void }) {
   const [ipVersion, setIpVersion] = useState<"ipv4" | "ipv6" | null>(null);
-  const [startDate, setStartDate] = useState("");
+  const [todayIst] = useState(() =>
+    new Date(Date.now() + (5 * 60 + 30) * 60 * 1000).toISOString().slice(0, 10),
+  );
+  const [startDate, setStartDate] = useState(todayIst);
   const [startTime, setStartTime] = useState("00:00");
-  const [endDate, setEndDate] = useState("");
+  const [endDate, setEndDate] = useState(todayIst);
   const [endTime, setEndTime] = useState("23:59");
   const [nasId, setNasId] = useState("all");
   const [range, setRange] = useState<ArchiveRangeInput | null>(null);
@@ -36,27 +39,26 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
 
   const find = useFindOldSearchArchives();
   const prepare = usePrepareOldSearchSession();
-  const selectIpVersion = (next: "ipv4" | "ipv6") => {
-    if (find.isPending || prepare.isPending || next === ipVersion) return;
-    setIpVersion(next);
+  const clearResults = () => {
     setRange(null);
     setSelected(new Set());
     setConfirmOpen(false);
     find.reset();
     prepare.reset();
   };
+  const selectIpVersion = (next: "ipv4" | "ipv6") => {
+    if (find.isPending || prepare.isPending || next === ipVersion) return;
+    setIpVersion(next);
+    clearResults();
+  };
   const clearSearch = () => {
     if (find.isPending || prepare.isPending) return;
-    setStartDate("");
+    setStartDate(todayIst);
     setStartTime("00:00");
-    setEndDate("");
+    setEndDate(todayIst);
     setEndTime("23:59");
     setNasId("all");
-    setRange(null);
-    setSelected(new Set());
-    setConfirmOpen(false);
-    find.reset();
-    prepare.reset();
+    clearResults();
   };
   const { data: nasOptions, isLoading: nasLoading } = useGetArchiveNasOptions({
     query: { queryKey: getGetArchiveNasOptionsQueryKey(), staleTime: 30000 },
@@ -81,6 +83,7 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
     if (!ipVersion || !startIso || !endIso || rangeError) return;
     const body: ArchiveRangeInput = { startAt: startIso, endAt: endIso, ipVersion };
     if (nasId !== "all") body.nasId = Number(nasId);
+    setRange(null);
     setSelected(new Set());
     find.mutate({ data: body }, { onSuccess: () => setRange(body) });
   };
@@ -185,15 +188,20 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
         <CardContent>
           <form onSubmit={handleFind} className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4 items-end">
             <div className="space-y-2"><Label htmlFor="os-sd">Start date</Label>
-              <Input id="os-sd" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
+              <Input id="os-sd" type="date" value={startDate} disabled={find.isPending || prepare.isPending}
+                onChange={(e) => { setStartDate(e.target.value); clearResults(); }} /></div>
             <div className="space-y-2"><Label htmlFor="os-st">Start time</Label>
-              <Input id="os-st" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} /></div>
+              <Input id="os-st" type="time" value={startTime} disabled={find.isPending || prepare.isPending}
+                onChange={(e) => { setStartTime(e.target.value); clearResults(); }} /></div>
             <div className="space-y-2"><Label htmlFor="os-ed">End date</Label>
-              <Input id="os-ed" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>
+              <Input id="os-ed" type="date" value={endDate} disabled={find.isPending || prepare.isPending}
+                onChange={(e) => { setEndDate(e.target.value); clearResults(); }} /></div>
             <div className="space-y-2"><Label htmlFor="os-et">End time</Label>
-              <Input id="os-et" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} /></div>
+              <Input id="os-et" type="time" value={endTime} disabled={find.isPending || prepare.isPending}
+                onChange={(e) => { setEndTime(e.target.value); clearResults(); }} /></div>
             <div className="space-y-2"><Label>NAS</Label>
-              <Select value={nasId} onValueChange={setNasId} disabled={nasLoading}>
+              <Select value={nasId} onValueChange={(value) => { setNasId(value); clearResults(); }}
+                disabled={nasLoading || find.isPending || prepare.isPending}>
                 <SelectTrigger><SelectValue placeholder="All NAS devices" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All NAS devices</SelectItem>
@@ -217,7 +225,7 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
       </Card>
       )}
 
-      {ipVersion && (find.isPending || find.isError || archives) && (
+      {ipVersion && (find.isPending || find.isError || range) && (
         <Card className="shadow-sm border-border">
           <CardHeader className="py-3 px-4 border-b border-border bg-muted/30 flex flex-row items-center justify-between gap-4 space-y-0 flex-wrap">
             <div>
