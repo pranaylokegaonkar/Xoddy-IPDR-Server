@@ -274,7 +274,7 @@ export default function NasList() {
                       <Input
                         value={nameFilter}
                         onChange={(e) => setNameFilter(e.target.value)}
-                        placeholder="Filter name..."
+                        placeholder="Name..."
                         aria-label="Filter by Name"
                         className="h-8 pl-8 text-xs font-normal bg-background"
                         data-testid="filter-nas-name"
