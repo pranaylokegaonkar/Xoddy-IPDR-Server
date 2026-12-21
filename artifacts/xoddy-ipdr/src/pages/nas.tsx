@@ -287,7 +287,7 @@ export default function NasList() {
                       <Input
                         value={ipFilter}
                         onChange={(e) => setIpFilter(e.target.value)}
-                        placeholder="Filter IP..."
+                        placeholder="IP..."
                         aria-label="Filter by IP Address"
                         className="h-8 pl-8 font-mono text-xs font-normal bg-background"
                         data-testid="filter-nas-ip"
