@@ -460,6 +460,19 @@ export default function NasList() {
                         >
                           IPv6
                         </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                          onClick={() => nas.ipv6Address && void copyIp(nas.ipv6Address, "IPv6")}
+                          disabled={!nas.ipv6Address}
+                          title="Copy IPv6 address"
+                          aria-label={`Copy IPv6 address for ${nas.name}`}
+                          data-testid={`button-copy-nas-ipv6-action-${nas.id}`}
+                        >
+                          <Copy className="size-4" />
+                        </Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" onClick={() => openConfig(nas.id)} title="View Config">
                           <Terminal className="size-4" />
                         </Button>
