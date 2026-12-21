@@ -16,13 +16,15 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Archive, Loader2, Lock, Search, RotateCcw } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Archive, Globe, Loader2, Lock, Network, Search, RotateCcw } from "lucide-react";
 import {
   apiErrorMessage, fmtIst, formatBytes, istToIso, nf,
   MAX_ARCHIVES, MAX_ORIGINAL_BYTES, MAX_RECORDS,
 } from "./old-search-utils";
 
 export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSearchSession) => void }) {
+  const [ipVersion, setIpVersion] = useState<"ipv4" | "ipv6" | null>(null);
   const [startDate, setStartDate] = useState("");
   const [startTime, setStartTime] = useState("00:00");
   const [endDate, setEndDate] = useState("");
@@ -34,6 +36,15 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
 
   const find = useFindOldSearchArchives();
   const prepare = usePrepareOldSearchSession();
+  const selectIpVersion = (next: "ipv4" | "ipv6") => {
+    if (find.isPending || prepare.isPending || next === ipVersion) return;
+    setIpVersion(next);
+    setRange(null);
+    setSelected(new Set());
+    setConfirmOpen(false);
+    find.reset();
+    prepare.reset();
+  };
   const clearSearch = () => {
     if (find.isPending || prepare.isPending) return;
     setStartDate("");
@@ -67,8 +78,8 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
 
   const handleFind = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!startIso || !endIso || rangeError) return;
-    const body: ArchiveRangeInput = { startAt: startIso, endAt: endIso };
+    if (!ipVersion || !startIso || !endIso || rangeError) return;
+    const body: ArchiveRangeInput = { startAt: startIso, endAt: endIso, ipVersion };
     if (nasId !== "all") body.nasId = Number(nasId);
     setSelected(new Set());
     find.mutate({ data: body }, { onSuccess: () => setRange(body) });
@@ -93,13 +104,81 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
     <div className="space-y-6">
       <Card className="shadow-sm border-border">
         <CardHeader className="pb-3">
+          <div className="space-y-1">
+            <CardTitle className="text-lg">Select IP Version</CardTitle>
+            <CardDescription className="text-xs">
+              Choose IPv4 or IPv6 first. Archives are stored separately per IP version, and search options adapt to your selection.
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+            <button
+              type="button"
+              onClick={() => selectIpVersion("ipv4")}
+              disabled={find.isPending || prepare.isPending}
+              data-testid="button-select-search-ipv4"
+              aria-pressed={ipVersion === "ipv4"}
+              className={`flex items-center gap-3 rounded-lg border p-4 text-left transition-colors ${
+                ipVersion === "ipv4"
+                  ? "border-primary bg-primary/5 ring-1 ring-primary"
+                  : "border-border hover:bg-muted/40"
+              }`}
+            >
+              <div className={`flex size-9 items-center justify-center rounded-md ${
+                ipVersion === "ipv4" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+              }`}>
+                <Network className="size-4" />
+              </div>
+              <div>
+                <div className="font-semibold text-sm">IPv4 Search</div>
+                <div className="text-xs text-muted-foreground">Search IPv4 archive files &amp; NAT records</div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => selectIpVersion("ipv6")}
+              disabled={find.isPending || prepare.isPending}
+              data-testid="button-select-search-ipv6"
+              aria-pressed={ipVersion === "ipv6"}
+              className={`flex items-center gap-3 rounded-lg border p-4 text-left transition-colors ${
+                ipVersion === "ipv6"
+                  ? "border-sky-600 bg-sky-500/10 ring-1 ring-sky-600"
+                  : "border-border hover:bg-muted/40"
+              }`}
+            >
+              <div className={`flex size-9 items-center justify-center rounded-md ${
+                ipVersion === "ipv6" ? "bg-sky-600 text-white" : "bg-muted text-muted-foreground"
+              }`}>
+                <Globe className="size-4" />
+              </div>
+              <div>
+                <div className="font-semibold text-sm">IPv6 Search</div>
+                <div className="text-xs text-muted-foreground">Search IPv6 archive files</div>
+              </div>
+            </button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {ipVersion && (
+      <Card className="shadow-sm border-border">
+        <CardHeader className="pb-3">
           <div className="space-y-1.5">
-          <CardTitle className="text-lg">Archive Window (IST)</CardTitle>
+          <div className="flex items-center gap-2">
+            <CardTitle className="text-lg">Archive Window (IST)</CardTitle>
+            <Badge
+              variant="outline"
+              className={`text-xs uppercase ${ipVersion === "ipv6" ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300" : ""}`}
+            >
+              {ipVersion === "ipv6" ? "IPv6" : "IPv4"}
+            </Badge>
+          </div>
           <CardDescription className="text-xs max-w-3xl">
-            Matching uses each flow's <span className="font-medium text-foreground">end time</span>. Archives are
-            listed when their window overlaps your range, and the temporary workspace keeps only flows whose end
-            time falls inside it (start inclusive, end exclusive). For 22:00–23:00, files beginning at 23:00
-            are excluded. A flow that started before your start but ended inside it is included.
+            Matching uses each flow's <span className="font-medium text-foreground">end time</span>. Only{" "}
+            <span className="font-medium text-foreground">{ipVersion === "ipv6" ? "IPv6" : "IPv4"}</span> archives
+            overlapping your range are listed, and the temporary workspace keeps only matching flows whose end
+            time falls inside it (start inclusive, end exclusive).
           </CardDescription>
           </div>
         </CardHeader>
@@ -126,7 +205,7 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
             <div className="col-span-full flex flex-wrap items-center gap-2">
               <Button type="submit" disabled={!startIso || !endIso || !!rangeError || find.isPending}>
                 {find.isPending ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Search className="size-4 mr-2" />}
-                Find Archives
+                Find {ipVersion === "ipv6" ? "IPv6" : "IPv4"} Archives
               </Button>
               <Button type="button" variant="outline" onClick={clearSearch} disabled={find.isPending || prepare.isPending}>
                 <RotateCcw className="size-4 mr-2" /> Clear Search
@@ -136,8 +215,9 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
           </form>
         </CardContent>
       </Card>
+      )}
 
-      {(find.isPending || find.isError || archives) && (
+      {ipVersion && (find.isPending || find.isError || archives) && (
         <Card className="shadow-sm border-border">
           <CardHeader className="py-3 px-4 border-b border-border bg-muted/30 flex flex-row items-center justify-between gap-4 space-y-0 flex-wrap">
             <div>
@@ -182,6 +262,7 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
                         onCheckedChange={(v) => setSelected(v ? new Set(archives.map((a) => a.id)) : new Set())} />
                     </TableHead>
                     <TableHead className="text-xs font-mono">Window (IST)</TableHead>
+                    <TableHead className="text-xs font-mono">IP</TableHead>
                     <TableHead className="text-xs font-mono">NAS</TableHead>
                     <TableHead className="text-xs font-mono">File</TableHead>
                     <TableHead className="text-xs font-mono text-right">Records</TableHead>
@@ -195,6 +276,11 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
                         <Checkbox checked={selected.has(a.id)} onCheckedChange={() => toggle(a.id)} aria-label={`Select ${a.fileName}`} />
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{fmtIst(a.periodStart)} <span className="text-muted-foreground">to</span> {fmtIst(a.periodEnd)}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={`text-[10px] uppercase ${a.ipVersion === "ipv6" ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300" : ""}`}>
+                          {a.ipVersion === "ipv6" ? "IPv6" : "IPv4"}
+                        </Badge>
+                      </TableCell>
                       <TableCell className="font-sans">{a.nasName ?? "Combined (legacy)"}</TableCell>
                       <TableCell className="text-muted-foreground truncate max-w-[220px]">{a.fileName}</TableCell>
                       <TableCell className="text-right tabular-nums">{nf.format(a.recordCount)}</TableCell>

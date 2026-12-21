@@ -307,7 +307,8 @@ export const DisableSslDomainSettingsResponse = zod.object({
 export const FindOldSearchArchivesBody = zod.object({
   "startAt": zod.coerce.date().describe('Inclusive lower bound for flow end timestamps.'),
   "endAt": zod.coerce.date().describe('Exclusive upper bound; must be strictly after startAt.'),
-  "nasId": zod.number().min(1).optional()
+  "nasId": zod.number().min(1).optional(),
+  "ipVersion": zod.enum(['ipv4', 'ipv6']).optional()
 })
 
 export const FindOldSearchArchivesResponseItem = zod.object({
@@ -316,6 +317,7 @@ export const FindOldSearchArchivesResponseItem = zod.object({
   "nasId": zod.number().nullable(),
   "nasName": zod.string().nullable(),
   "nasIp": zod.string().nullable(),
+  "ipVersion": zod.enum(['ipv4', 'ipv6']),
   "recordCount": zod.number(),
   "originalBytes": zod.number(),
   "compressedBytes": zod.number(),
@@ -342,6 +344,7 @@ export const ListOldSearchSessionsResponseItem = zod.object({
   "startAt": zod.coerce.date(),
   "endAt": zod.coerce.date(),
   "nasId": zod.number().nullable(),
+  "ipVersion": zod.enum(['ipv4', 'ipv6']).optional(),
   "createdAt": zod.coerce.date(),
   "maxWorkspaceBytes": zod.number(),
   "exportLimit": zod.number()
@@ -358,7 +361,8 @@ export const prepareOldSearchSessionBodyTwoArchiveIdsMax = 100;
 export const PrepareOldSearchSessionBody = zod.object({
   "startAt": zod.coerce.date().describe('Inclusive lower bound for flow end timestamps.'),
   "endAt": zod.coerce.date().describe('Exclusive upper bound; must be strictly after startAt.'),
-  "nasId": zod.number().min(1).optional()
+  "nasId": zod.number().min(1).optional(),
+  "ipVersion": zod.enum(['ipv4', 'ipv6']).optional()
 }).and(zod.object({
   "archiveIds": zod.array(zod.number().min(1)).min(1).max(prepareOldSearchSessionBodyTwoArchiveIdsMax)
 }))
@@ -384,6 +388,7 @@ export const GetOldSearchSessionResponse = zod.object({
   "startAt": zod.coerce.date(),
   "endAt": zod.coerce.date(),
   "nasId": zod.number().nullable(),
+  "ipVersion": zod.enum(['ipv4', 'ipv6']).optional(),
   "createdAt": zod.coerce.date(),
   "maxWorkspaceBytes": zod.number(),
   "exportLimit": zod.number()
@@ -412,6 +417,7 @@ export const searchOldSearchSessionBodyDstPortMax = 65535;
 
 
 export const SearchOldSearchSessionBody = zod.object({
+  "ipVersion": zod.enum(['ipv4', 'ipv6']).optional(),
   "srcIp": zod.string().optional(),
   "dstIp": zod.string().optional(),
   "srcPort": zod.number().min(searchOldSearchSessionBodySrcPortMin).max(searchOldSearchSessionBodySrcPortMax).optional(),
@@ -467,6 +473,7 @@ export const exportOldSearchSessionBodyTwoReleaseAfterExportDefault = false;
 
 export const ExportOldSearchSessionBody = zod.object({
   "format": zod.enum(['text', 'excel']),
+  "ipVersion": zod.enum(['ipv4', 'ipv6']).optional(),
   "srcIp": zod.string().optional(),
   "dstIp": zod.string().optional(),
   "srcPort": zod.number().min(exportOldSearchSessionBodyOneSrcPortMin).max(exportOldSearchSessionBodyOneSrcPortMax).optional(),
@@ -1125,6 +1132,7 @@ export const GetArchivesResponseItem = zod.object({
   "nasId": zod.number().nullable(),
   "nasName": zod.string().nullable(),
   "nasIp": zod.string().nullable(),
+  "ipVersion": zod.enum(['ipv4', 'ipv6']),
   "recordCount": zod.number(),
   "originalBytes": zod.number(),
   "compressedBytes": zod.number(),

@@ -7,7 +7,7 @@ import { atomicJson, syncDirectory, pruneEmptyParents } from "./local-archive-fi
 import { runtimeStateRoot } from "./runtime-state";
 import { ARCHIVE_WINDOW_MS, IST_OFFSET_MS, windowStartUtcMs } from "./archive-window";
 import { withRoutingFiles } from "./routing-lock";
-import { normalizeIPv6Address, normalizeIpAddress } from "./ip-address";
+import { normalizeIPv6Address, normalizeIpAddress, flowIpFamily, type IpFamily } from "./ip-address";
 
 export interface StagedFlow {
   id: string;
@@ -20,6 +20,7 @@ export type PacketFlows = { srcAddress: string; flows: Array<Omit<StagedFlow, "i
 }> };
 export type PartInfo = {
   packetId: string; nasId: number; nasName: string; nasIp: string;
+  ipFamily?: IpFamily;
   periodStart: number; periodEnd: number; recordCount: number;
   oldestStart: string; newestStart: string; dataBytes: number; sha256: string;
 };
@@ -27,7 +28,7 @@ export type StagedPart = PartInfo & { records: StagedFlow[] };
 export type PartFile = PartInfo & { file: string; meta: string };
 type RoutingMarker = {
   phase: "routing" | "complete"; inputHash: string;
-  nas: { id: number; name: string; ipAddress: string };
+  nas: { id: number; name: string; ipAddress: string; ipv6Address?: string | null };
   references: Array<{ file: string; meta: string; pending: string }>;
 };
 export function stagingRoot() { return path.join(runtimeStateRoot(), "staging"); }
@@ -117,31 +118,41 @@ export async function stageCollectorPackets(packets: Array<{ id: string; value: 
     if (marker && marker.inputHash !== inputHash) throw new Error("Pending packet changed during routing; files retained");
     // Preserve the accepted NAS identity across configuration changes/restarts.
     // Never strand a partially routed packet because its NAS was then disabled.
+    const nasSnapshot = {
+      id: nas.id,
+      name: nas.name,
+      ipAddress: nas.ipAddress,
+      ipv6Address: "ipv6Address" in nas ? (nas.ipv6Address ?? null) : null,
+    };
     if (!marker) await atomicJson(markerPath, {
-      phase: "routing", inputHash, nas: { id: nas.id, name: nas.name, ipAddress: nas.ipAddress }, references: [],
+      phase: "routing", inputHash, nas: nasSnapshot, references: [],
     } satisfies RoutingMarker);
-    const groups = new Map<number, StagedFlow[]>();
+    const groups = new Map<string, { window: number; family: IpFamily; records: StagedFlow[] }>();
     const references: Array<{ file: string; meta: string; pending: string }> = [];
     for (const [index, flow] of packet.value.flows.entries()) {
       const start = new Date(flow.startTime), end = new Date(flow.endTime);
       if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) throw new Error("Invalid exporter flow time");
       const window = windowStartUtcMs(end.getTime());
-      const records = groups.get(window) ?? [];
-      records.push({ ...flow, id: `${packet.id}:${index}`, nasId: nas.id,
+      const family = flowIpFamily(flow);
+      const groupKey = `${window}:${family}`;
+      const bucket = groups.get(groupKey) ?? { window, family, records: [] };
+      bucket.records.push({ ...flow, id: `${packet.id}:${index}`, nasId: nas.id,
         startTime: start.toISOString(), endTime: end.toISOString(), flowDate: start.toISOString().slice(0, 10) });
-      groups.set(window, records);
+      groups.set(groupKey, bucket);
     }
-    for (const [window, group] of groups) {
+    for (const { window, family, records: group } of groups.values()) {
+      const nasIp = family === "ipv6" && nasSnapshot.ipv6Address ? nasSnapshot.ipv6Address : nasSnapshot.ipAddress;
       for (let offset = 0; offset < group.length; offset += 1000) {
       const records = group.slice(offset, offset + 1000);
       const ist = new Date(window + IST_OFFSET_MS).toISOString();
       const directory = path.join(stagingRoot(), `nas-${nas.id}`, ist.slice(0, 10), `${ist.slice(11, 13)}-00_IST`);
-      const file = path.join(directory, `${packet.id}-${offset}.json`);
+      const file = path.join(directory, `${packet.id}-${family}-${offset}.json`);
       const meta = file.slice(0, -5) + ".meta.json";
       const pendingMeta = file.slice(0, -5) + ".meta.pending";
       const data = JSON.stringify(records);
       const starts = records.map(row => row.startTime).sort();
-      const info: PartInfo = { packetId: packet.id, nasId: nas.id, nasName: nas.name, nasIp: nas.ipAddress,
+      const info: PartInfo = { packetId: packet.id, nasId: nas.id, nasName: nas.name, nasIp,
+        ipFamily: family,
         periodStart: window, periodEnd: window + ARCHIVE_WINDOW_MS, recordCount: records.length,
         oldestStart: starts[0], newestStart: starts.at(-1)!,
         dataBytes: Buffer.byteLength(data), sha256: createHash("sha256").update(data).digest("hex") };
@@ -160,7 +171,7 @@ export async function stageCollectorPackets(packets: Array<{ id: string; value: 
     // Publication is separate from packet removal: all groups are durable
     // before this marker, and none become archive-eligible before raw unlink.
     await atomicJson(markerPath, {
-      phase: "complete", inputHash, nas: { id: nas.id, name: nas.name, ipAddress: nas.ipAddress }, references,
+      phase: "complete", inputHash, nas: nasSnapshot, references,
     } satisfies RoutingMarker);
     seen.add(nas.id);
   }

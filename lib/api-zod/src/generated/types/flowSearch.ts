@@ -5,8 +5,10 @@
  * Xoddy IPDR Server API - MikroTik Traffic Flow (NetFlow/IPFIX) collector
  * OpenAPI spec version: 0.1.0
  */
+import type { FlowSearchIpVersion } from './flowSearchIpVersion';
 
 export interface FlowSearch {
+  ipVersion?: FlowSearchIpVersion;
   srcIp?: string;
   dstIp?: string;
   /**

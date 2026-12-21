@@ -37,11 +37,15 @@ export function OldSearchWorkspace({ session, onBusyChange, onReleasedByExport }
   const operationPending = search.isPending || exporter.isPending;
   useEffect(() => { onBusyChange(operationPending); }, [operationPending, onBusyChange]);
 
+  const isIpv6 = session.ipVersion === "ipv6";
+  const formatEndpoint = (ip: string, port: number) => (ip.includes(":") ? `[${ip}]:${port}` : `${ip}:${port}`);
+
   const run = (criteria: Applied, p: number) => {
     if (operationPending) return;
+    const withVersion: Applied = session.ipVersion ? { ...criteria, ipVersion: session.ipVersion } : criteria;
     search.mutate(
-      { id: session.id, data: { ...criteria, page: p, pageSize: PAGE_SIZE } },
-      { onSuccess: () => { setApplied(criteria); setPage(p); } },
+      { id: session.id, data: { ...withVersion, page: p, pageSize: PAGE_SIZE } },
+      { onSuccess: () => { setApplied(withVersion); setPage(p); } },
     );
   };
 
@@ -108,17 +112,17 @@ export function OldSearchWorkspace({ session, onBusyChange, onReleasedByExport }
         </CardHeader>
         <CardContent>
           <form onSubmit={onSubmit} className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            <F label="Source IP"><Input value={filters.srcIp} onChange={set("srcIp")} placeholder="e.g. 192.168.1.1" /></F>
+            <F label={isIpv6 ? "Source IPv6" : "Source IPv4"}><Input value={filters.srcIp} onChange={set("srcIp")} placeholder={isIpv6 ? "e.g. 2001:df7:8980::2" : "e.g. 192.168.1.1"} /></F>
             <F label="Src. Port"><Input aria-label="Src. Port" type="number" min={0} max={65535} step={1} inputMode="numeric" value={filters.srcPort ?? ""} onChange={set("srcPort")} placeholder="e.g. 12345" /></F>
-            <F label="Destination IP"><Input value={filters.dstIp} onChange={set("dstIp")} placeholder="e.g. 8.8.8.8" /></F>
+            <F label={isIpv6 ? "Destination IPv6" : "Destination IPv4"}><Input value={filters.dstIp} onChange={set("dstIp")} placeholder={isIpv6 ? "e.g. 2001:4860:4860::8888" : "e.g. 8.8.8.8"} /></F>
             <F label="Destination Port"><Input aria-label="Destination Port" type="number" min={0} max={65535} step={1} inputMode="numeric" value={filters.dstPort ?? ""} onChange={set("dstPort")} placeholder="e.g. 443" /></F>
-            <F label="Source NAT IP"><Input value={filters.srcNatIp} onChange={set("srcNatIp")} placeholder="Translated Source" /></F>
-            <F label="Destination NAT IP"><Input value={filters.dstNatIp} onChange={set("dstNatIp")} placeholder="Translated Dest" /></F>
+            <F label={isIpv6 ? "Source NAT IPv6" : "Source NAT IP"}><Input value={filters.srcNatIp} onChange={set("srcNatIp")} placeholder={isIpv6 ? "Translated Source IPv6" : "Translated Source"} /></F>
+            <F label={isIpv6 ? "Destination NAT IPv6" : "Destination NAT IP"}><Input value={filters.dstNatIp} onChange={set("dstNatIp")} placeholder={isIpv6 ? "Translated Dest IPv6" : "Translated Dest"} /></F>
             <F label="Time From"><Input type="time" value={filters.startTime} onChange={set("startTime")} /></F>
             <F label="Time To"><Input type="time" value={filters.endTime} onChange={set("endTime")} /></F>
             <div className="flex items-end">
               <Button type="submit" className="w-full" disabled={search.isPending || exporter.isPending}>
-                {search.isPending ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Search className="size-4 mr-2" />} Search Workspace
+                {search.isPending ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Search className="size-4 mr-2" />} Search {isIpv6 ? "IPv6" : "IPv4"} Workspace
               </Button>
             </div>
           </form>
@@ -179,8 +183,8 @@ export function OldSearchWorkspace({ session, onBusyChange, onReleasedByExport }
                   <TableRow key={row.id} className="text-xs font-mono">
                     <TableCell className="whitespace-nowrap">{fmtIst(row.startTime)}</TableCell>
                     <TableCell className="font-sans font-medium">{row.nasName}</TableCell>
-                    <TableCell>{row.srcIp}:{row.srcPort}</TableCell>
-                    <TableCell>{row.dstIp}:{row.dstPort}</TableCell>
+                    <TableCell>{formatEndpoint(row.srcIp, row.srcPort)}</TableCell>
+                    <TableCell>{formatEndpoint(row.dstIp, row.dstPort)}</TableCell>
                     <TableCell className="text-muted-foreground">{row.srcNatIp || "-"}</TableCell>
                     <TableCell className="text-muted-foreground">{row.dstNatIp || "-"}</TableCell>
                     <TableCell><Badge variant="outline" className="text-[10px] h-5 px-1 py-0">{row.protocolName}</Badge></TableCell>

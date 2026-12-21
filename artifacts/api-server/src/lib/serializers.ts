@@ -109,13 +109,29 @@ export function serializeNotification(row: NotificationRow) {
   };
 }
 
-export function serializeArchive(row: Omit<FlowArchiveRow, "payload" | "storageKey">) {
+export function serializeArchive(
+  row: Pick<
+    FlowArchiveRow,
+    | "id"
+    | "fileName"
+    | "nasId"
+    | "nasName"
+    | "nasIp"
+    | "recordCount"
+    | "originalBytes"
+    | "compressedBytes"
+    | "periodStart"
+    | "periodEnd"
+    | "createdAt"
+  > & { ipVersion?: string | null },
+) {
   return {
     id: row.id,
     fileName: row.fileName,
     nasId: row.nasId,
     nasName: row.nasName,
     nasIp: row.nasIp,
+    ipVersion: (row.ipVersion === "ipv6" ? "ipv6" : "ipv4") as "ipv4" | "ipv6",
     recordCount: row.recordCount,
     originalBytes: row.originalBytes,
     compressedBytes: row.compressedBytes,

@@ -6,6 +6,7 @@ import StreamJson from "stream-json";
 import StreamArray from "stream-json/streamers/StreamArray.js";
 import type { FlowSearch } from "@workspace/api-zod";
 import { protocolName } from "./protocols";
+import { flowIpFamily, normalizeIpAddress } from "./ip-address";
 
 export interface ArchivedFlow {
   id: number | string; nasId: number; nasName: string;
@@ -98,12 +99,13 @@ export function matchesArchivedFlow(r: ArchivedFlow, f: FlowSearch): boolean {
   // explicitly IST, so derive the local date without changing the stored field.
   const localDate = f.dateFrom || f.dateTo
     ? new Date(new Date(r.startTime).getTime() + 330 * 60000).toISOString().slice(0, 10) : "";
-  return (!f.srcIp || r.srcIp === f.srcIp) &&
-    (!f.dstIp || r.dstIp === f.dstIp) &&
+  return (!f.ipVersion || flowIpFamily(r) === f.ipVersion) &&
+    (!f.srcIp || normalizeIpAddress(r.srcIp) === normalizeIpAddress(f.srcIp)) &&
+    (!f.dstIp || normalizeIpAddress(r.dstIp) === normalizeIpAddress(f.dstIp)) &&
     (f.srcPort === undefined || r.srcPort === f.srcPort) &&
     (f.dstPort === undefined || r.dstPort === f.dstPort) &&
-    (!f.srcNatIp || r.srcNatIp === f.srcNatIp) &&
-    (!f.dstNatIp || r.dstNatIp === f.dstNatIp) &&
+    (!f.srcNatIp || (r.srcNatIp != null && normalizeIpAddress(r.srcNatIp) === normalizeIpAddress(f.srcNatIp))) &&
+    (!f.dstNatIp || (r.dstNatIp != null && normalizeIpAddress(r.dstNatIp) === normalizeIpAddress(f.dstNatIp))) &&
     (f.nasId === undefined || r.nasId === f.nasId) &&
     (!f.dateFrom || localDate >= f.dateFrom) &&
     (!f.dateTo || localDate <= f.dateTo) &&

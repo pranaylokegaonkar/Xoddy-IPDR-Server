@@ -14,6 +14,7 @@ import { consumeArchive, normalizeArchivedFlow, matchesArchivedFlow, type Archiv
 import { openArchiveStream } from "./archive-storage";
 import { serializeArchive } from "./serializers";
 import { logger } from "./logger";
+import { flowIpFamily } from "./ip-address";
 
 export const WORKSPACE_BYTES = 512 * 1024 * 1024;
 export const EXPORT_LIMIT = 50_000;
@@ -61,11 +62,13 @@ export function archiveRangeWhere(input: ArchiveRangeInput) {
     // Null NAS means a legacy archive may bundle multiple devices.
     input.nasId === undefined ? undefined :
       sql`(${flowArchivesTable.nasId} = ${input.nasId} OR ${flowArchivesTable.nasId} IS NULL)`,
+    input.ipVersion === undefined ? undefined : eq(flowArchivesTable.ipVersion, input.ipVersion),
   );
 }
 const metadata = {
   id: flowArchivesTable.id, fileName: flowArchivesTable.fileName,
   nasId: flowArchivesTable.nasId, nasName: flowArchivesTable.nasName, nasIp: flowArchivesTable.nasIp,
+  ipVersion: flowArchivesTable.ipVersion,
   recordCount: flowArchivesTable.recordCount, originalBytes: flowArchivesTable.originalBytes,
   compressedBytes: flowArchivesTable.compressedBytes, periodStart: flowArchivesTable.periodStart,
   periodEnd: flowArchivesTable.periodEnd, createdAt: flowArchivesTable.createdAt,
@@ -172,7 +175,9 @@ export async function prepareOldSession(owner: number, input: ArchiveWorkspaceIn
         scannedRecords: 0, recordCount: 0, bytesWritten: 0, estimatedBytes: estimate, progressPercent: 0,
         expiresAt: new Date(Date.now() + TTL), error: null, createdAt,
         startAt: new Date(input.startAt), endAt: new Date(input.endAt),
-        nasId: input.nasId ?? null, maxWorkspaceBytes: WORKSPACE_BYTES, exportLimit: EXPORT_LIMIT,
+        nasId: input.nasId ?? null,
+        ...(input.ipVersion ? { ipVersion: input.ipVersion } : {}),
+        maxWorkspaceBytes: WORKSPACE_BYTES, exportLimit: EXPORT_LIMIT,
       },
     };
     s.lockError = () => {
@@ -219,7 +224,7 @@ export async function prepareOldSession(owner: number, input: ArchiveWorkspaceIn
               s.status.progressPercent = Math.min(99, Math.floor(s.status.scannedRecords / Math.max(1, sourceRecords) * 100));
             if (s.status.scannedRecords > MAX_RECORDS) throw new Error("Selection exceeds 1,000,000 source records. Prepare fewer archives.");
             const end = Date.parse(row.endTime);
-            if (end < from || end >= to || (input.nasId !== undefined && row.nasId !== input.nasId) || seen.has(row.id)) return;
+            if (end < from || end >= to || (input.nasId !== undefined && row.nasId !== input.nasId) || (input.ipVersion !== undefined && flowIpFamily(row) !== input.ipVersion) || seen.has(row.id)) return;
             seen.add(row.id);
             const line = JSON.stringify(row) + "\n";
             const bytes = Buffer.byteLength(line);

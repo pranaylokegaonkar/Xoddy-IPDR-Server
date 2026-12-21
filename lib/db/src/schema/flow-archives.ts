@@ -19,6 +19,7 @@ export const flowArchivesTable = pgTable("flow_archives", {
   nasId: integer("nas_id"),
   nasName: text("nas_name"),
   nasIp: text("nas_ip"),
+  ipVersion: text("ip_version").notNull().default("ipv4"),
   recordCount: integer("record_count").notNull(),
   originalBytes: bigint("original_bytes", { mode: "number" }).notNull(),
   compressedBytes: bigint("compressed_bytes", { mode: "number" }).notNull(),

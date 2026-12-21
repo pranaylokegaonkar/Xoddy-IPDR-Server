@@ -69,3 +69,18 @@ test("search and both export formats validate and retain optional numeric ports"
     }
   }
 });
+
+test("ipVersion filter and canonical IPv6 matching separate IPv4 and IPv6 flows", () => {
+  const v4 = normalizeArchivedFlow(sampleFlow(1), "Test NAS");
+  const v6 = normalizeArchivedFlow({
+    ...sampleFlow(2),
+    srcIp: "2001:df7:8980::2",
+    dstIp: "2001:4860:4860::8888",
+    srcNatIp: null,
+  }, "Test NAS");
+  assert.equal(matchesArchivedFlow(v4, { ipVersion: "ipv4" }), true);
+  assert.equal(matchesArchivedFlow(v4, { ipVersion: "ipv6" }), false);
+  assert.equal(matchesArchivedFlow(v6, { ipVersion: "ipv6" }), true);
+  assert.equal(matchesArchivedFlow(v6, { ipVersion: "ipv4" }), false);
+  assert.equal(matchesArchivedFlow(v6, { ipVersion: "ipv6", srcIp: "2001:0DF7:8980:0:0:0:0:2" }), true);
+});

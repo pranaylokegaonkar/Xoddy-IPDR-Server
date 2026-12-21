@@ -56,8 +56,10 @@ async function finish(manifest: Manifest) {
     if (!(await isArchiveDurable(archive))) throw new Error("Local archive verification failed; originals retained");
     await db.transaction(async tx => {
       const fileName = `${path.basename(manifest.key)}`;
+      const ipVersion = first.ipFamily === "ipv6" ? "ipv6" : "ipv4";
       const [saved] = await tx.insert(flowArchivesTable).values({
         fileName, nasId: first.nasId, nasName: first.nasName, nasIp: first.nasIp,
+        ipVersion,
         periodStart: new Date(first.periodStart), periodEnd: new Date(first.periodEnd),
         recordCount: result.recordCount, originalBytes: result.originalBytes, compressedBytes: result.compressedBytes,
         payload: null, localStorageKey: manifest.key, sourceBatchId: manifest.id,
@@ -184,7 +186,9 @@ export async function archiveStagedHours(now = Date.now(), options: { retryFaile
         for (const nasId of nasIds.filter(id => !blockedNas.has(id))) {
         for await (const part of stagedParts(nasId, windowStartUtcMs(now))) {
           if (part.periodEnd > windowStartUtcMs(now)) continue;
-          if (sources.length && (part.nasId !== sources[0].nasId || part.periodStart !== sources[0].periodStart)) continue;
+          const partFamily = part.ipFamily === "ipv6" ? "ipv6" : "ipv4";
+          const firstFamily = sources[0]?.ipFamily === "ipv6" ? "ipv6" : "ipv4";
+          if (sources.length && (part.nasId !== sources[0].nasId || part.periodStart !== sources[0].periodStart || partFamily !== firstFamily)) continue;
           if (!Number.isSafeInteger(part.dataBytes) || part.dataBytes < 2 ||
               part.dataBytes > DIRECT_ARCHIVE_LIMITS.sourceBytes ||
               !Number.isSafeInteger(part.recordCount) || part.recordCount <= 0) {
@@ -198,9 +202,10 @@ export async function archiveStagedHours(now = Date.now(), options: { retryFaile
         }
         if (!sources.length) break;
         const id = randomUUID(), first = sources[0];
+        const familyTag = first.ipFamily === "ipv6" ? "IPv6" : "IPv4";
         lastNasId = first.nasId;
         const ist = new Date(first.periodStart + IST_OFFSET_MS).toISOString();
-        const name = `${first.nasName.slice(0, 64)}_${first.nasIp.slice(0, 64)}_${ist.slice(0, 10)}_${ist.slice(11, 13)}00IST_${id}`
+        const name = `${first.nasName.slice(0, 64)}_${first.nasIp.slice(0, 64)}_${familyTag}_${ist.slice(0, 10)}_${ist.slice(11, 13)}00IST_${id}`
           .replace(/[^A-Za-z0-9._-]/g, "_");
         const key = `nas-${first.nasId}/${ist.slice(0, 10)}/${ist.slice(11, 13)}-00_IST/${name}.json.gz`;
         const manifest: Manifest = { id, key, sources };

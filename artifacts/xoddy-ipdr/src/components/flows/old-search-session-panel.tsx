@@ -32,6 +32,14 @@ export function OldSearchSessionPanel({ session: s, releasing, busy, onRelease }
               <Lock className="size-4 text-primary" />
               <span className="font-semibold">Temporary Workspace</span>
               <Badge variant={preparing ? "secondary" : "default"} className="uppercase text-[10px] tracking-wider">{s.state}</Badge>
+              {s.ipVersion && (
+                <Badge
+                  variant="outline"
+                  className={`uppercase text-[10px] tracking-wider ${s.ipVersion === "ipv6" ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300" : ""}`}
+                >
+                  {s.ipVersion === "ipv6" ? "IPv6" : "IPv4"}
+                </Badge>
+              )}
             </div>
             <p className="text-xs text-muted-foreground">
               Flow end time {fmtIst(s.startAt)} to {fmtIst(s.endAt)} / {s.nasId ? `NAS #${s.nasId}` : "All NAS"}

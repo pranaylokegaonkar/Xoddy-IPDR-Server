@@ -1299,6 +1299,7 @@ components:
         startAt: { type: string, format: date-time, description: Inclusive lower bound for flow end timestamps. }
         endAt: { type: string, format: date-time, description: Exclusive upper bound; must be strictly after startAt. }
         nasId: { type: integer, minimum: 1 }
+        ipVersion: { type: string, enum: [ipv4, ipv6] }
     ArchiveWorkspaceInput:
       allOf:
         - $ref: "#/components/schemas/ArchiveRangeInput"
@@ -1342,6 +1343,7 @@ components:
         startAt: { type: string, format: date-time }
         endAt: { type: string, format: date-time }
         nasId: { type: ["integer", "null"] }
+        ipVersion: { type: string, enum: [ipv4, ipv6] }
         createdAt: { type: string, format: date-time }
         maxWorkspaceBytes: { type: integer }
         exportLimit: { type: integer }
@@ -1779,6 +1781,7 @@ components:
     FlowSearch:
       type: object
       properties:
+        ipVersion: { type: string, enum: [ipv4, ipv6] }
         srcIp: { type: string }
         dstIp: { type: string }
         srcPort: { type: integer, minimum: 0, maximum: 65535 }
@@ -1808,6 +1811,7 @@ components:
       required: [format]
       properties:
         format: { type: string, enum: [text, excel] }
+        ipVersion: { type: string, enum: [ipv4, ipv6] }
         srcIp: { type: string }
         dstIp: { type: string }
         srcPort: { type: integer, minimum: 0, maximum: 65535 }
@@ -1835,13 +1839,14 @@ components:
 
     FlowArchive:
       type: object
-      required: [id, fileName, nasId, nasName, nasIp, recordCount, originalBytes, compressedBytes, periodStart, periodEnd, createdAt]
+      required: [id, fileName, nasId, nasName, nasIp, ipVersion, recordCount, originalBytes, compressedBytes, periodStart, periodEnd, createdAt]
       properties:
         id: { type: integer }
         fileName: { type: string }
         nasId: { type: ["integer", "null"] }
         nasName: { type: ["string", "null"] }
         nasIp: { type: ["string", "null"] }
+        ipVersion: { type: string, enum: [ipv4, ipv6] }
         recordCount: { type: integer }
         originalBytes: { type: integer }
         compressedBytes: { type: integer }

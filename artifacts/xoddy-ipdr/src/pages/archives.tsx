@@ -421,6 +421,12 @@ export default function Archives() {
                       <TableCell className="font-medium font-mono text-xs text-primary">
                         <span className="flex items-center gap-2">
                           <ArchiveIcon className="size-3 shrink-0" />
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] uppercase shrink-0 ${archive.ipVersion === "ipv6" ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300" : ""}`}
+                          >
+                            {archive.ipVersion === "ipv6" ? "IPv6" : "IPv4"}
+                          </Badge>
                           {archive.fileName}
                         </span>
                       </TableCell>

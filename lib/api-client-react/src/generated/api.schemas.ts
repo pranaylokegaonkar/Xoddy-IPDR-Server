@@ -216,6 +216,14 @@ export interface SslDomainStatus {
   lastError: string | null;
 }
 
+export type ArchiveRangeInputIpVersion = typeof ArchiveRangeInputIpVersion[keyof typeof ArchiveRangeInputIpVersion];
+
+
+export const ArchiveRangeInputIpVersion = {
+  ipv4: 'ipv4',
+  ipv6: 'ipv6',
+} as const;
+
 export interface ArchiveRangeInput {
   /** Inclusive lower bound for flow end timestamps. */
   startAt: string;
@@ -223,6 +231,7 @@ export interface ArchiveRangeInput {
   endAt: string;
   /** @minimum 1 */
   nasId?: number;
+  ipVersion?: ArchiveRangeInputIpVersion;
 }
 
 export type ArchiveWorkspaceInput = ArchiveRangeInput & {
@@ -241,8 +250,17 @@ export const FlowExportFormat = {
   excel: 'excel',
 } as const;
 
+export type FlowExportIpVersion = typeof FlowExportIpVersion[keyof typeof FlowExportIpVersion];
+
+
+export const FlowExportIpVersion = {
+  ipv4: 'ipv4',
+  ipv6: 'ipv6',
+} as const;
+
 export interface FlowExport {
   format: FlowExportFormat;
+  ipVersion?: FlowExportIpVersion;
   srcIp?: string;
   dstIp?: string;
   /**
@@ -283,6 +301,14 @@ export const OldSearchSessionState = {
   expired: 'expired',
 } as const;
 
+export type OldSearchSessionIpVersion = typeof OldSearchSessionIpVersion[keyof typeof OldSearchSessionIpVersion];
+
+
+export const OldSearchSessionIpVersion = {
+  ipv4: 'ipv4',
+  ipv6: 'ipv6',
+} as const;
+
 export interface OldSearchSession {
   id: string;
   state: OldSearchSessionState;
@@ -301,6 +327,7 @@ export interface OldSearchSession {
   endAt: string;
   /** @nullable */
   nasId: number | null;
+  ipVersion?: OldSearchSessionIpVersion;
   createdAt: string;
   maxWorkspaceBytes: number;
   exportLimit: number;
@@ -772,7 +799,16 @@ export interface FlowRecord {
   flowDate: string;
 }
 
+export type FlowSearchIpVersion = typeof FlowSearchIpVersion[keyof typeof FlowSearchIpVersion];
+
+
+export const FlowSearchIpVersion = {
+  ipv4: 'ipv4',
+  ipv6: 'ipv6',
+} as const;
+
 export interface FlowSearch {
+  ipVersion?: FlowSearchIpVersion;
   srcIp?: string;
   dstIp?: string;
   /**
@@ -833,6 +869,14 @@ export interface Notification {
   createdAt: string;
 }
 
+export type FlowArchiveIpVersion = typeof FlowArchiveIpVersion[keyof typeof FlowArchiveIpVersion];
+
+
+export const FlowArchiveIpVersion = {
+  ipv4: 'ipv4',
+  ipv6: 'ipv6',
+} as const;
+
 export interface FlowArchive {
   id: number;
   fileName: string;
@@ -842,6 +886,7 @@ export interface FlowArchive {
   nasName: string | null;
   /** @nullable */
   nasIp: string | null;
+  ipVersion: FlowArchiveIpVersion;
   recordCount: number;
   originalBytes: number;
   compressedBytes: number;

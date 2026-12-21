@@ -5,6 +5,7 @@
  * Xoddy IPDR Server API - MikroTik Traffic Flow (NetFlow/IPFIX) collector
  * OpenAPI spec version: 0.1.0
  */
+import type { ArchiveRangeInputIpVersion } from './archiveRangeInputIpVersion';
 
 export interface ArchiveRangeInput {
   /** Inclusive lower bound for flow end timestamps. */
@@ -13,4 +14,5 @@ export interface ArchiveRangeInput {
   endAt: Date;
   /** @minimum 1 */
   nasId?: number;
+  ipVersion?: ArchiveRangeInputIpVersion;
 }

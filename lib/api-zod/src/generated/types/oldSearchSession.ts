@@ -5,6 +5,7 @@
  * Xoddy IPDR Server API - MikroTik Traffic Flow (NetFlow/IPFIX) collector
  * OpenAPI spec version: 0.1.0
  */
+import type { OldSearchSessionIpVersion } from './oldSearchSessionIpVersion';
 import type { OldSearchSessionState } from './oldSearchSessionState';
 
 export interface OldSearchSession {
@@ -25,6 +26,7 @@ export interface OldSearchSession {
   endAt: Date;
   /** @nullable */
   nasId: number | null;
+  ipVersion?: OldSearchSessionIpVersion;
   createdAt: Date;
   maxWorkspaceBytes: number;
   exportLimit: number;

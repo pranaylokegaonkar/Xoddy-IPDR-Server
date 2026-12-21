@@ -6,9 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { FlowExportFormat } from './flowExportFormat';
+import type { FlowExportIpVersion } from './flowExportIpVersion';
 
 export interface FlowExport {
   format: FlowExportFormat;
+  ipVersion?: FlowExportIpVersion;
   srcIp?: string;
   dstIp?: string;
   /**

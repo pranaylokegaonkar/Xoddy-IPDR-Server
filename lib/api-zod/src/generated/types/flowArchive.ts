@@ -5,6 +5,7 @@
  * Xoddy IPDR Server API - MikroTik Traffic Flow (NetFlow/IPFIX) collector
  * OpenAPI spec version: 0.1.0
  */
+import type { FlowArchiveIpVersion } from './flowArchiveIpVersion';
 
 export interface FlowArchive {
   id: number;
@@ -15,6 +16,7 @@ export interface FlowArchive {
   nasName: string | null;
   /** @nullable */
   nasIp: string | null;
+  ipVersion: FlowArchiveIpVersion;
   recordCount: number;
   originalBytes: number;
   compressedBytes: number;

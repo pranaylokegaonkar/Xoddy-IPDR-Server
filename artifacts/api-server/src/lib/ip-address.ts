@@ -62,3 +62,9 @@ export function normalizeIPv6Address(address: string): string | null {
 export function normalizeIpAddress(address: string): string {
   return normalizeIPv6Address(address) ?? address.trim().toLowerCase();
 }
+
+export type IpFamily = "ipv4" | "ipv6";
+
+export function flowIpFamily(flow: { srcIp: string; dstIp: string }): IpFamily {
+  return isIP(flow.srcIp) === 6 || isIP(flow.dstIp) === 6 ? "ipv6" : "ipv4";
+}

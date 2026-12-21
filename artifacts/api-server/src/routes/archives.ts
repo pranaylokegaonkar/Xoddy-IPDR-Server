@@ -84,6 +84,7 @@ router.get("/archives", async (req, res): Promise<void> => {
       nasId: flowArchivesTable.nasId,
       nasName: flowArchivesTable.nasName,
       nasIp: flowArchivesTable.nasIp,
+      ipVersion: flowArchivesTable.ipVersion,
       recordCount: flowArchivesTable.recordCount,
       originalBytes: flowArchivesTable.originalBytes,
       compressedBytes: flowArchivesTable.compressedBytes,
