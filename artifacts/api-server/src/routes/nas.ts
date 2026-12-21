@@ -32,7 +32,7 @@ function buildConfigCommands(
     flowVersion === "ipfix" ? "ipfix" : flowVersion.replace("v", "");
   const commands = [
     "/ip traffic-flow set enabled=yes interfaces=all active-flow-timeout=1m inactive-flow-timeout=15s",
-    `/ip traffic-flow target add dst-address=${advertisedHost()} port=${collectorPort()} version=${version} v9-template-refresh=20 v9-template-timeout=30m`,
+    `/ip traffic-flow target add dst-address=${advertisedHost()} src-address=${ipAddress} port=${collectorPort()} version=${version} v9-template-refresh=20 v9-template-timeout=30m`,
     "/ip traffic-flow print",
   ];
   const notes =
