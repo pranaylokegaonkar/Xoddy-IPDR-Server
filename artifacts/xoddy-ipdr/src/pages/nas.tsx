@@ -62,7 +62,7 @@ export default function NasList() {
     const nameQuery = nameFilter.trim().toLowerCase();
     const ipQuery = ipFilter.trim().toLowerCase();
     if (nameQuery && !nas.name.toLowerCase().includes(nameQuery)) return false;
-    if (ipQuery && !nas.ipAddress.toLowerCase().includes(ipQuery)) return false;
+    if (ipQuery && !nas.ipAddress.toLowerCase().includes(ipQuery) && !(nas.ipv6Address ?? "").toLowerCase().includes(ipQuery)) return false;
     if (versionFilter !== "all" && nas.flowVersion.toLowerCase() !== versionFilter.toLowerCase()) return false;
     return true;
   });
@@ -391,7 +391,18 @@ export default function NasList() {
                         </div>
                       </TableCell>
                       <TableCell className="font-medium">{nas.name}</TableCell>
-                      <TableCell className="font-mono text-xs">{nas.ipAddress}</TableCell>
+                      <TableCell className="font-mono text-xs">
+                        <div>{nas.ipAddress}</div>
+                        {nas.ipv6Address && (
+                          <div
+                            className={`text-[11px] ${nas.ipv6Enabled ? "text-sky-600 dark:text-sky-400" : "text-muted-foreground line-through"}`}
+                            title={nas.ipv6Enabled ? "IPv6 enabled" : "IPv6 saved (disabled)"}
+                            data-testid={`text-nas-ipv6-${nas.id}`}
+                          >
+                            {nas.ipv6Address}
+                          </div>
+                        )}
+                      </TableCell>
                       <TableCell>
                         <Badge variant="outline" className="text-xs uppercase">{nas.flowVersion}</Badge>
                       </TableCell>
