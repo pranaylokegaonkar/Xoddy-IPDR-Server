@@ -16,9 +16,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ArchiveFilters } from "@/components/archives/archive-filters";
 import { ArchiveDeletionControls } from "@/components/archives/archive-deletion-controls";
 import { ArchiveUpload } from "@/components/archives/archive-upload";
+import { LastArchiveLogsDialog } from "@/components/archives/last-archive-logs-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Archive as ArchiveIcon, FileArchive, Loader2, Download, Trash2 } from "lucide-react";
+import { Archive as ArchiveIcon, FileArchive, Download, Trash2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { getToken } from "@/lib/token";
@@ -210,17 +211,6 @@ export default function Archives() {
     return `${h}h ${pad(m)}m ${pad(s)}s`;
   };
 
-  // Compact duration for elapsed/remaining (e.g. "2h 05m", "3m 12s", "8s").
-  const formatDuration = (seconds: number) => {
-    const s = Math.max(0, Math.floor(seconds));
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    const sec = s % 60;
-    if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
-    if (m > 0) return `${m}m ${String(sec).padStart(2, "0")}s`;
-    return `${sec}s`;
-  };
-
   const formatBytes = (bytes: number) => {
     if (bytes === 0) return '0 B';
     const k = 1024;
@@ -245,7 +235,8 @@ export default function Archives() {
             {" "}(archived shortly after).
           </p>
         </div>
-        <div className="flex items-start gap-2">
+        <div className="flex flex-wrap items-start gap-2">
+          <LastArchiveLogsDialog status={status} />
           <ArchiveUpload onUploaded={refreshArchives} />
           <ArchiveDeletionControls
             selectedIds={Array.from(selected)}
@@ -273,56 +264,6 @@ export default function Archives() {
       </div>
 
       <ArchiveFailureNotice message={status?.lastError ?? null} running={status?.running ?? false} />
-
-      {status?.running && (
-        <div className="px-8 pb-4">
-          <Card className="border-primary/30 bg-primary/5 shadow-sm">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between gap-4 flex-wrap">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Loader2 className="size-4 text-primary animate-spin shrink-0" />
-                  <span className="text-sm font-medium">Compressing</span>
-                  <span className="font-mono text-xs text-primary truncate">
-                    {status.currentFileName ?? "preparing…"}
-                  </span>
-                  {status.currentPeriodStart && status.currentPeriodEnd && (
-                    <span className="text-xs text-muted-foreground hidden sm:inline">
-                      ({format(parseISO(status.currentPeriodStart), "MMM d HH:mm")} –{" "}
-                      {format(parseISO(status.currentPeriodEnd), "HH:mm")})
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-4 text-xs text-muted-foreground tabular-nums">
-                  <span>
-                    Started{" "}
-                    <span className="font-medium text-foreground">
-                      {status.elapsedSeconds != null ? `${formatDuration(status.elapsedSeconds)} ago` : "just now"}
-                    </span>
-                  </span>
-                  <span>
-                    Remaining{" "}
-                    <span className="font-medium text-foreground">
-                      {status.etaSeconds != null ? `~${formatDuration(status.etaSeconds)}` : "estimating…"}
-                    </span>
-                  </span>
-                  <span>
-                    <span className="font-medium text-foreground">{status.completedCount}</span> completed archives
-                  </span>
-                  {status.progressPercent != null && (
-                    <span>Progress <span className="font-medium text-foreground">{Math.floor(status.progressPercent)}%</span></span>
-                  )}
-                </div>
-              </div>
-              <div className="mt-3 h-2 w-full rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-primary transition-all duration-500"
-                  style={{ width: `${Math.min(100, Math.max(2, status.progressPercent ?? 0))}%` }}
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
 
       <div className="flex-1 overflow-auto px-8 pb-8">
         <Card className="shadow-sm border-border">
