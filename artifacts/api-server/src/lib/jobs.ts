@@ -116,6 +116,8 @@ export interface CompressionStatus {
   startedAt: string | null;
   finishedAt: string | null;
   currentFileName: string | null;
+  currentNasName?: string | null;
+  currentNasIp?: string | null;
   currentPeriodStart: string | null;
   currentPeriodEnd: string | null;
   completedCount: number;

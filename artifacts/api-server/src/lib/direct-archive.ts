@@ -101,7 +101,8 @@ let lastNasId = 0;
 const retries = new ArchiveRetryState();
 const progress = {
   running: false, startedAt: null as string | null, finishedAt: null as string | null,
-  currentFileName: null as string | null, currentPeriodStart: null as string | null, currentPeriodEnd: null as string | null,
+  currentFileName: null as string | null, currentNasName: null as string | null, currentNasIp: null as string | null,
+  currentPeriodStart: null as string | null, currentPeriodEnd: null as string | null,
   completedCount: 0, progressPercent: null as number | null, elapsedSeconds: null as number | null,
   etaSeconds: null as number | null, lastError: null as string | null,
 };
@@ -130,6 +131,8 @@ export async function archiveStagedHours(now = Date.now(), options: { retryFaile
       Object.assign(progress, { startedAt: new Date().toISOString(), finishedAt: null, completedCount: 0, lastError: null });
     }
     Object.assign(progress, { running: true, currentFileName: path.basename(manifest.key),
+      currentNasName: manifest.sources[0].nasName,
+      currentNasIp: manifest.sources[0].nasIp,
       progressPercent: 0,
       currentPeriodStart: new Date(manifest.sources[0].periodStart).toISOString(),
       currentPeriodEnd: new Date(manifest.sources[0].periodEnd).toISOString() });

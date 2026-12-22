@@ -98,6 +98,28 @@ router.get("/archives", async (req, res): Promise<void> => {
   res.json(rows.map(serializeArchive));
 });
 
+router.get("/archives/recent", async (_req, res): Promise<void> => {
+  const rows = await db
+    .select({
+      id: flowArchivesTable.id,
+      fileName: flowArchivesTable.fileName,
+      nasId: flowArchivesTable.nasId,
+      nasName: flowArchivesTable.nasName,
+      nasIp: flowArchivesTable.nasIp,
+      ipVersion: flowArchivesTable.ipVersion,
+      recordCount: flowArchivesTable.recordCount,
+      originalBytes: flowArchivesTable.originalBytes,
+      compressedBytes: flowArchivesTable.compressedBytes,
+      periodStart: flowArchivesTable.periodStart,
+      periodEnd: flowArchivesTable.periodEnd,
+      createdAt: flowArchivesTable.createdAt,
+    })
+    .from(flowArchivesTable)
+    .orderBy(desc(flowArchivesTable.createdAt))
+    .limit(10);
+  res.json(rows.map(serializeArchive));
+});
+
 router.get("/archives/nas-options", async (_req, res) => {
   // No joins to flow_records and no archive payload reads for a dropdown.
   const [devices, archivedDevices] = await Promise.all([
