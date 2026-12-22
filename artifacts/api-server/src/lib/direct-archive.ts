@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, flowArchivesTable, directArchiveReceiptsTable, type FlowArchiveRow } from "@workspace/db";
 import { atomicJson, localArchivePath, localArchiveRoot, syncDirectory } from "./local-archive-files";
-import { stagingRoot, stagedParts, removeStagedPart, walkFiles, finalizeStagedPackets, type PartFile } from "./direct-stage";
+import { stagingRoot, stagedParts, removeStagedParts, walkFiles, finalizeStagedPackets, type PartFile } from "./direct-stage";
 import { runtimeStateRoot } from "./runtime-state";
 import { createArchiveStorageKey, isArchiveShareConfigured, isArchiveDurable } from "./archive-storage";
 import { windowStartUtcMs, IST_OFFSET_MS } from "./archive-window";
@@ -81,11 +81,15 @@ async function finish(manifest: Manifest) {
     }
     try {
       if ((await stat(source.file)).size !== source.dataBytes) throw new Error("Frozen staged source size changed; refusing cleanup");
-      const bytes = await readFile(source.file);
-      if (createHash("sha256").update(bytes).digest("hex") !== source.sha256) throw new Error("Frozen staged source changed; refusing cleanup");
+      // On crash-recovery (receipt already existed), re-verify sha256 since the
+      // worker did not just hash these files in this run.
+      if (receipt) {
+        const bytes = await readFile(source.file);
+        if (createHash("sha256").update(bytes).digest("hex") !== source.sha256) throw new Error("Frozen staged source changed; refusing cleanup");
+      }
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    await removeStagedPart(source);
   }
+  await removeStagedParts(manifest.sources);
   await rm(path.join(manifestsRoot(), `${manifest.id}.json`));
   await syncDirectory(manifestsRoot());
   await db.delete(directArchiveReceiptsTable).where(eq(directArchiveReceiptsTable.id, manifest.id));
@@ -153,7 +157,7 @@ export async function archiveStagedHours(now = Date.now(), options: { retryFaile
         blockedNas.add(manifest.sources[0].nasId);
       }
       retries.retain(new Set(pending.map(manifest => manifest.id)));
-      const deadline = Date.now() + 10000;
+      const deadline = Date.now() + 30_000;
       const attempted = new Set<string>();
       const recover = async (manifest: Manifest) => {
         attempted.add(manifest.id);
@@ -188,7 +192,10 @@ export async function archiveStagedHours(now = Date.now(), options: { retryFaile
           if (part.periodEnd > windowStartUtcMs(now)) continue;
           const partFamily = part.ipFamily === "ipv6" ? "ipv6" : "ipv4";
           const firstFamily = sources[0]?.ipFamily === "ipv6" ? "ipv6" : "ipv4";
-          if (sources.length && (part.nasId !== sources[0].nasId || part.periodStart !== sources[0].periodStart || partFamily !== firstFamily)) continue;
+          // Hour directories are walked in ascending chronological order; once
+          // we move past the selected hour, stop scanning remaining hours.
+          if (sources.length && part.periodStart !== sources[0].periodStart) break;
+          if (sources.length && (part.nasId !== sources[0].nasId || partFamily !== firstFamily)) continue;
           if (!Number.isSafeInteger(part.dataBytes) || part.dataBytes < 2 ||
               part.dataBytes > DIRECT_ARCHIVE_LIMITS.sourceBytes ||
               !Number.isSafeInteger(part.recordCount) || part.recordCount <= 0) {

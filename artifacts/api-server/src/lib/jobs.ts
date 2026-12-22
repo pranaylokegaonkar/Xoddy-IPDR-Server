@@ -207,7 +207,7 @@ export async function runCompression(options: { retryFailed?: boolean } = {}): P
   compressionProgress.lastError = null;
   try {
     const directResults = await archiveStagedHours(Date.now(), options);
-    await refreshPipelineMetrics();
+    void refreshPipelineMetrics();
     const results = [...directResults, ...await compressBacklog()];
     await syncPendingArchivesToShare();
     if (results.length > 0) {
@@ -478,8 +478,9 @@ export function startJobs(): void {
         "compression.direct.complete",
         `Processed ${results.length} direct archive part(s); verified source cleanup completed. NAS: ${nasSummary}`,
       );
+      void refreshPipelineMetrics();
+      setTimeout(runDirect, 50).unref();
     }
-    await refreshPipelineMetrics();
   }).catch(err => {
     logger.error({ err }, "Direct archive maintenance failed; inspect archive status before retrying. Sources are removed only after verified registration.");
   });

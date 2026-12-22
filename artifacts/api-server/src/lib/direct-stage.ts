@@ -46,9 +46,28 @@ export async function* walkFiles(directory: string, descend?: (directory: string
     else if (entry.isFile()) yield name;
   }
 }
+async function* walkFilesSortedDirs(directory: string, descend?: (directory: string) => boolean): AsyncGenerator<string> {
+  let entries;
+  try { entries = await opendir(directory); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  const subdirs: string[] = [];
+  for await (const entry of entries) {
+    const name = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      if (!descend || descend(name)) subdirs.push(name);
+    } else if (entry.isFile()) {
+      yield name;
+    }
+  }
+  subdirs.sort();
+  for (const subdir of subdirs) yield* walkFilesSortedDirs(subdir, descend);
+}
 export async function* stagedParts(nasId?: number, beforeEnd?: number, includeUnready = false): AsyncGenerator<PartFile> {
   const root = nasId === undefined ? stagingRoot() : path.join(stagingRoot(), `nas-${nasId}`);
-  for await (const meta of walkFiles(root, directory => {
+  for await (const meta of walkFilesSortedDirs(root, directory => {
     const match = /\/(\d{4}-\d{2}-\d{2})\/(\d{2})-00_IST$/.exec(directory);
     return beforeEnd === undefined || !match ||
       Date.parse(`${match[1]}T${match[2]}:00:00+05:30`) + ARCHIVE_WINDOW_MS <= beforeEnd;
@@ -180,21 +199,35 @@ export async function stageCollectorPackets(packets: Array<{ id: string; value: 
   });
 }
 
+export async function removeStagedParts(parts: PartFile[]) {
+  // Metadata is removed first for every part: a crash must not make scanning
+  // treat a deleted source as still pending. Sync and prune each unique parent
+  // directory once instead of fsyncing on every individual file.
+  const touched = new Map<string, number>();
+  for (const part of parts) {
+    await unlink(part.meta).catch(error => { if (error.code !== "ENOENT") throw error; });
+    await unlink(part.file).catch(error => { if (error.code !== "ENOENT") throw error; });
+    touched.set(path.dirname(part.file), part.nasId);
+  }
+  for (const [directory, nasId] of touched) {
+    await syncDirectory(directory).catch(error => { if (error.code !== "ENOENT") throw error; });
+    await pruneEmptyParents(path.join(directory, "_"), path.join(stagingRoot(), `nas-${nasId}`));
+  }
+}
+
 export async function removeStagedPart(part: PartFile) {
-  // Metadata is removed first: a crash must not make scanning treat a deleted
-  // source as still pending. A durable archive receipt authorizes recovery.
-  await unlink(part.meta).catch(error => { if (error.code !== "ENOENT") throw error; });
-  await unlink(part.file).catch(error => { if (error.code !== "ENOENT") throw error; });
-  await syncDirectory(path.dirname(part.file)).catch(error => { if (error.code !== "ENOENT") throw error; });
-  await pruneEmptyParents(part.file, path.join(stagingRoot(), `nas-${part.nasId}`));
+  await removeStagedParts([part]);
 }
 
 export async function finalizeStagedPackets() {
   const issues: string[] = [], blockedNas: number[] = [];
-  for await (const marker of walkFiles(path.join(runtimeStateRoot(), "routing"))) {
+  const collectorDir = path.join(runtimeStateRoot(), "collector");
+  const routingDir = path.join(runtimeStateRoot(), "routing");
+  const ready: Array<{ marker: string; saved: RoutingMarker }> = [];
+  for await (const marker of walkFiles(routingDir)) {
     if (!marker.endsWith(".json")) continue;
     const packetId = path.basename(marker, ".json");
-    try { await access(path.join(runtimeStateRoot(), "collector", `${packetId}.json`)); continue; }
+    try { await access(path.join(collectorDir, `${packetId}.json`)); continue; }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
     const saved = JSON.parse(await readFile(marker, "utf8")) as RoutingMarker;
     if (saved.phase !== "complete") {
@@ -202,10 +235,14 @@ export async function finalizeStagedPackets() {
       blockedNas.push(saved.nas.id);
       continue;
     }
-    // Make raw removal durable before publishing even one hourly part.
-    await syncDirectory(path.join(runtimeStateRoot(), "collector"));
-    const references = saved.references;
-    for (const ref of references) {
+    ready.push({ marker, saved });
+  }
+  if (!ready.length) return { issues, blockedNas };
+  // Make raw removal durable once before publishing any hourly parts.
+  await syncDirectory(collectorDir);
+  const touchedDirs = new Set<string>();
+  for (const { saved } of ready) {
+    for (const ref of saved.references) {
       if (!ref.file.startsWith(stagingRoot() + path.sep) || ref.meta !== ref.file.slice(0, -5) + ".meta.json" ||
           ref.pending !== ref.file.slice(0, -5) + ".meta.pending") throw new Error("Invalid routing marker");
       await stat(ref.file);
@@ -214,10 +251,11 @@ export async function finalizeStagedPackets() {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         await stat(ref.meta); // Recover a crash midway through publication.
       }
-      await syncDirectory(path.dirname(ref.file));
+      touchedDirs.add(path.dirname(ref.file));
     }
-    await unlink(marker);
-    await syncDirectory(path.dirname(marker));
   }
+  for (const directory of touchedDirs) await syncDirectory(directory);
+  for (const { marker } of ready) await unlink(marker);
+  await syncDirectory(routingDir);
   return { issues, blockedNas };
 }
