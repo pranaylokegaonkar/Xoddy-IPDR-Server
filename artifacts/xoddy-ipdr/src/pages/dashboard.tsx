@@ -263,6 +263,7 @@ export default function Dashboard() {
             title="Disk Space"
             icon={HardDrive}
             data={resources?.disk}
+            dayAverage={resources?.diskDayAverage ?? null}
             loading={isLoadingResources}
             formatBytes={formatBytes}
           />
@@ -297,7 +298,7 @@ export default function Dashboard() {
   );
 }
 
-function ResourceCard({ title, icon: Icon, data, loading, formatBytes }: any) {
+function ResourceCard({ title, icon: Icon, data, loading, formatBytes, dayAverage }: any) {
   const percent = data ? Math.min(100, Math.max(0, data.percent)) : 0;
   const high = percent >= 90;
   const mid = percent >= 75 && percent < 90;
@@ -321,9 +322,22 @@ function ResourceCard({ title, icon: Icon, data, loading, formatBytes }: any) {
           </div>
         ) : (
           <>
-            <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-bold tracking-tight">{formatBytes(data.used)}</span>
-              <span className="text-sm text-muted-foreground">used of {formatBytes(data.total)}</span>
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+              <div className="flex items-baseline gap-2">
+                <span className="text-3xl font-bold tracking-tight">{formatBytes(data.used)}</span>
+                <span className="text-sm text-muted-foreground">used of {formatBytes(data.total)}</span>
+              </div>
+              {dayAverage !== undefined && (
+                <div className="text-right">
+                  <p className="text-xs text-muted-foreground">24h average (00:00–24:00)</p>
+                  <p className="text-sm font-semibold tabular-nums">{dayAverage ? formatBytes(dayAverage.used) : "Collecting…"}</p>
+                  {dayAverage && (
+                    <p className="text-[11px] text-muted-foreground">
+                      sampled since {new Date(dayAverage.since).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })} IST
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="mt-3 h-2 w-full rounded-full bg-muted overflow-hidden">

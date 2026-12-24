@@ -634,6 +634,8 @@ export const ReclaimEmptyFlowStorageResponse = zod.object({
 /**
  * @summary Host disk space and RAM usage of the collector server
  */
+export const getSystemResourcesResponseDiskDayAverageUsedMin = 0;
+
 export const getSystemResourcesResponseCpuPercentMin = 0;
 export const getSystemResourcesResponseCpuPercentMax = 100;
 
@@ -655,6 +657,10 @@ export const GetSystemResourcesResponse = zod.object({
   "free": zod.number(),
   "percent": zod.number()
 }),
+  "diskDayAverage": zod.object({
+  "used": zod.number().min(getSystemResourcesResponseDiskDayAverageUsedMin),
+  "since": zod.coerce.date()
+}).nullish().describe('Average used disk bytes for the current IST day; null before the first sample.'),
   "cpu": zod.object({
   "percent": zod.number().min(getSystemResourcesResponseCpuPercentMin).max(getSystemResourcesResponseCpuPercentMax).describe('Overall server CPU utilization averaged across logical CPUs.'),
   "processPercent": zod.number().min(getSystemResourcesResponseCpuProcessPercentMin).describe('App process CPU utilization; 100 percent means one full core and values may exceed 100.'),

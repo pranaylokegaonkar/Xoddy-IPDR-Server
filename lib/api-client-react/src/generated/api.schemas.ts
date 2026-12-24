@@ -501,6 +501,16 @@ export interface ResourceUsage {
 }
 
 /**
+ * Average used disk bytes for the current IST day; null before the first sample.
+ * @nullable
+ */
+export type SystemResourcesDiskDayAverage = {
+  /** @minimum 0 */
+  used: number;
+  since: string;
+} | null;
+
+/**
  * CPU utilization sampled over one second; null when unavailable.
  * @nullable
  */
@@ -523,6 +533,11 @@ export type SystemResourcesCpu = {
 export interface SystemResources {
   disk: ResourceUsage;
   memory: ResourceUsage;
+  /**
+     * Average used disk bytes for the current IST day; null before the first sample.
+     * @nullable
+     */
+  diskDayAverage?: SystemResourcesDiskDayAverage;
   /**
      * CPU utilization sampled over one second; null when unavailable.
      * @nullable

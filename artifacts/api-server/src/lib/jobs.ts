@@ -21,6 +21,7 @@ import { archiveStagedHours, getDirectArchiveStatus } from "./direct-archive";
 import { startPipelineMetrics, refreshPipelineMetrics } from "./pipeline-metrics";
 import { createSystemNotification } from "./system-notification";
 import { startEmailWorker } from "./email-worker";
+import { startDiskDayAverage } from "./disk-day-average";
 
 const COMPRESSION_INTERVAL_MS = 1000 * 60;
 const LEGACY_CLEANUP_INTERVAL_MS = 1000 * 60 * 15;
@@ -460,6 +461,7 @@ async function hasCompressibleBacklog(): Promise<boolean> {
 }
 
 export function startJobs(): void {
+  void startDiskDayAverage();
   startPipelineMetrics();
   startEmailWorker();
   // Direct staging does not need a database aggregate to discover closed hours.

@@ -1545,6 +1545,13 @@ components:
       properties:
         disk: { $ref: "#/components/schemas/ResourceUsage" }
         memory: { $ref: "#/components/schemas/ResourceUsage" }
+        diskDayAverage:
+          type: [object, "null"]
+          description: Average used disk bytes for the current IST day; null before the first sample.
+          required: [used, since]
+          properties:
+            used: { type: number, minimum: 0 }
+            since: { type: string, format: date-time }
         cpu:
           type: [object, "null"]
           description: CPU utilization sampled over one second; null when unavailable.

@@ -7,10 +7,16 @@
  */
 import type { ResourceUsage } from './resourceUsage';
 import type { SystemResourcesCpu } from './systemResourcesCpu';
+import type { SystemResourcesDiskDayAverage } from './systemResourcesDiskDayAverage';
 
 export interface SystemResources {
   disk: ResourceUsage;
   memory: ResourceUsage;
+  /**
+     * Average used disk bytes for the current IST day; null before the first sample.
+     * @nullable
+     */
+  diskDayAverage?: SystemResourcesDiskDayAverage;
   /**
      * CPU utilization sampled over one second; null when unavailable.
      * @nullable
