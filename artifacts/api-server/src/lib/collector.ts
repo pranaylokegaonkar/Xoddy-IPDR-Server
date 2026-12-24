@@ -7,6 +7,7 @@ import { PacketBatcher } from "./packet-batcher";
 import { runtimeStateRoot } from "./runtime-state";
 import { access } from "node:fs/promises";
 import { logger } from "./logger";
+import { recordExporterClock } from "./nas-clock-check";
 import { stageCollectorPackets } from "./direct-stage";
 import { normalizeIPv6Address, normalizeIpAddress } from "./ip-address";
 
@@ -493,6 +494,7 @@ export function startCollector(): void {
   const handleMessage = (msg: Buffer, rinfo: dgram.RemoteInfo) => {
     try {
       const exporter = normalizeIpAddress(rinfo.address);
+      recordExporterClock(exporter, msg);
       const flows = parsePacket(msg, exporter);
       if (flows.length > 0) batcher.add(exporter, flows);
     } catch (err) {
