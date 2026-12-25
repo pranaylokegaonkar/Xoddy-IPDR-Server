@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Archive, Globe, Loader2, Lock, Network, Search, RotateCcw } from "lucide-react";
 import {
   apiErrorMessage, fmtIst, formatBytes, istToIso, nf,
-  MAX_ARCHIVES, MAX_ORIGINAL_BYTES, MAX_RECORDS,
+  MAX_ARCHIVES,
 } from "./old-search-utils";
 
 export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSearchSession) => void }) {
@@ -73,10 +73,7 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
   const chosen = useMemo(() => (archives ?? []).filter((a) => selected.has(a.id)), [archives, selected]);
   const totalBytes = chosen.reduce((s, a) => s + a.originalBytes, 0);
   const totalRecords = chosen.reduce((s, a) => s + a.recordCount, 0);
-  const overArchives = chosen.length > MAX_ARCHIVES;
-  const overBytes = totalBytes > MAX_ORIGINAL_BYTES;
-  const overRecords = totalRecords > MAX_RECORDS;
-  const tooLarge = overArchives || overBytes || overRecords;
+  const tooLarge = chosen.length > MAX_ARCHIVES;
 
   const handleFind = (e: React.FormEvent) => {
     e.preventDefault();
@@ -242,10 +239,7 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
           </CardHeader>
           {tooLarge && (
             <div className="px-4 py-2 text-xs text-destructive border-b border-border" role="alert">
-              Selection too large: {overArchives && `more than ${MAX_ARCHIVES} archives; `}
-              {overBytes && `over ${formatBytes(MAX_ORIGINAL_BYTES)} decompressed; `}
-              {overRecords && `over ${nf.format(MAX_RECORDS)} records; `}
-              narrow the time range or deselect archives. Nothing is truncated automatically.
+              Selection too large: more than {MAX_ARCHIVES} archives. Narrow the time range or deselect archives.
             </div>
           )}
           {prepare.isError && (
@@ -309,7 +303,7 @@ export function OldSearchArchivePicker({ onPrepared }: { onPrepared: (s: OldSear
             <AlertDialogTitle className="flex items-center gap-2"><Lock className="size-4" /> Prepare temporary workspace?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2 text-sm">
-                <p>{chosen.length} archives, about {formatBytes(totalBytes)} decompressed and {nf.format(totalRecords)} records will be scanned.</p>
+                <p>{chosen.length} archives, about {formatBytes(totalBytes)} decompressed and {nf.format(totalRecords)} records will be scanned. Only records inside your time range are copied; large selections can take several minutes.</p>
                 <p>The selected archives are locked while your session is active, so they cannot be deleted mid-search. Original archives are never modified or deleted.</p>
                 <p>The workspace holds a temporary copy, expires after 30 minutes of inactivity (status polling does not extend it), and is lost if the server restarts. Only one preparation can run at a time server-wide; you may hold one active session.</p>
               </div>

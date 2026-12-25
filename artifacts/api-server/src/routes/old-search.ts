@@ -39,7 +39,7 @@ router.get("/old-search/sessions", (req, res) => {
 });
 router.post("/old-search/sessions", async (req, res) => {
   const body = PrepareOldSearchSessionBody.safeParse(req.body);
-  if (!body.success || !validRangeBody(req.body)) { res.status(400).json({ error: "Choose 1–100 archives and a valid date/time range with timezone." }); return; }
+  if (!body.success || !validRangeBody(req.body)) { res.status(400).json({ error: "Choose 1–500 archives and a valid date/time range with timezone." }); return; }
   try {
     const session = await prepareOldSession(owner(req), body.data);
     res.status(202).json(session);

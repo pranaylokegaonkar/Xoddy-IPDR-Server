@@ -118,7 +118,7 @@ function endedMessage(s: OldSearchSession): string {
   switch (s.state) {
     case "expired": return "Your temporary workspace expired after 30 minutes of inactivity. Prepare a new one to continue.";
     case "released": return "Your temporary workspace was released. Prepare a new one to search again.";
-    case "error": return `Workspace preparation failed: ${s.error ?? "unknown error"}. If the selection was too large, narrow the range or select fewer archives.`;
+    case "error": return `Workspace preparation failed: ${s.error ?? "unknown error"}. If it reached a disk limit, choose a shorter time range.`;
     default: return "Your temporary workspace is no longer available.";
   }
 }

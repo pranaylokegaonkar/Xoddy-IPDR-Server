@@ -9,6 +9,12 @@ description: User-requested separation between existing flow searches and tempor
 
 **How to apply:** Temporary-workspace release and expiry remove only temporary data, never the original archives. Selected archives must remain protected against deletion for the workspace's lifetime.
 
+Apply search size limits to the records kept after time/NAS filtering, not to source archive totals. The user approved a 30 GiB disk quota shared by all active workspaces, not reserved up front.
+
+**Why:** A few busy hours of source archives exceeded small source-based limits even for a 10-minute search.
+
+**How to apply:** Keep temporary data disk-backed, keep free-space headroom for the database and collector, and avoid holding per-record data in memory. Filtered searches still scan the whole workspace, so very large ones can outlast a reverse-proxy timeout.
+
 Use the single **Search Flow** navigation entry, not a separate **Old Search** submenu.
 
 **Why:** After removing Current Day Search, the user explicitly requested “mearge Old Search to Search Flow, show Search Flow not Old”.

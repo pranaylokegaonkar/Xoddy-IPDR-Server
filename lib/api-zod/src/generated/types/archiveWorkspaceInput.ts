@@ -10,7 +10,7 @@ import type { ArchiveRangeInput } from './archiveRangeInput';
 export type ArchiveWorkspaceInput = ArchiveRangeInput & {
   /**
      * @minItems 1
-     * @maxItems 100
+     * @maxItems 500
      */
   archiveIds: number[];
 };

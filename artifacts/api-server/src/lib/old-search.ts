@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, open, readdir, rm, statfs } from "node:fs/promises";
+import { mkdir, open, readdir, rm, stat, statfs } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { isIPv4 } from "node:net";
 import { Readable } from "node:stream";
 import { createInterface } from "node:readline";
 import { setImmediate as yieldToCollector } from "node:timers/promises";
@@ -14,13 +15,21 @@ import { consumeArchive, normalizeArchivedFlow, matchesArchivedFlow, type Archiv
 import { openArchiveStream } from "./archive-storage";
 import { serializeArchive } from "./serializers";
 import { logger } from "./logger";
-import { flowIpFamily } from "./ip-address";
+import { flowIpFamily, normalizeIpAddress } from "./ip-address";
+import { runtimeStateRoot } from "./runtime-state";
+import { FlowIdSet } from "./flow-id-set";
 
-export const WORKSPACE_BYTES = 512 * 1024 * 1024;
+/** Disk quota shared by every active workspace; it is not reserved up front. */
+export const WORKSPACE_BYTES = 30 * 1024 * 1024 * 1024;
 export const EXPORT_LIMIT = 50_000;
-const MAX_RECORDS = 1_000_000;
+export const MAX_ARCHIVES = 500;
+// Never let temporary search data take the space PostgreSQL and collection need.
+const MIN_FREE_BYTES = 5 * 1024 * 1024 * 1024;
+// Per-file decompression guard; larger files are allowed up to their recorded size.
+const MIN_ARCHIVE_GUARD_BYTES = 512 * 1024 * 1024;
 const TTL = 30 * 60 * 1000;
-const ROOT = path.join(os.tmpdir(), "xoddy-ipdr-old-search");
+// A real disk directory: /tmp can be RAM-backed or too small for large searches.
+const ROOT = path.join(runtimeStateRoot(), "search-workspaces");
 export class OldSearchError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
@@ -79,16 +88,26 @@ export async function findOldArchives(input: ArchiveRangeInput) {
   if (rows.length > 500) throw new OldSearchError("More than 500 archives match. Narrow the date/time range or choose a NAS.");
   return rows.map(serializeArchive);
 }
+async function freeBytes() {
+  const disk = await statfs(ROOT);
+  return disk.bavail * disk.bsize;
+}
 async function initializeTemporaryRoot() {
   await mkdir(ROOT, { recursive: true, mode: 0o700 });
   // Remove only this app's orphan directories whose owning process is gone.
   for (const item of await readdir(ROOT, { withFileTypes: true })) {
     const match = /^(\d+)-[a-f0-9-]+$/.exec(item.name);
     if (!item.isDirectory() || !match) continue;
+    const directory = path.join(ROOT, item.name);
+    // Process IDs are reused after a reboot, so anything older than boot is stale.
+    if ((await stat(directory)).mtimeMs < Date.now() - os.uptime() * 1000) {
+      await rm(directory, { recursive: true, force: true });
+      continue;
+    }
     try { process.kill(Number(match[1]), 0); }
     catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ESRCH")
-        await rm(path.join(ROOT, item.name), { recursive: true, force: true });
+        await rm(directory, { recursive: true, force: true });
     }
   }
 }
@@ -120,8 +139,8 @@ async function dispose(s: Workspace) {
 export async function prepareOldSession(owner: number, input: ArchiveWorkspaceInput) {
   validateArchiveRange(input);
   const ids = [...new Set(input.archiveIds)].sort((a, b) => a - b);
-  if (!ids.length || ids.length > 100 || ids.some((id) => !Number.isInteger(id) || id < 1 || id > 2147483647))
-    throw new OldSearchError("Select between 1 and 100 valid archives.");
+  if (!ids.length || ids.length > MAX_ARCHIVES || ids.some((id) => !Number.isInteger(id) || id < 1 || id > 2147483647))
+    throw new OldSearchError(`Select between 1 and ${MAX_ARCHIVES} valid archives.`);
   if (startingOwners.has(owner) || [...sessions.values()].some((s) => s.owner === owner && occupying(s)))
     throw new OldSearchError("Release your existing temporary workspace first.", 409);
   if (startingOwners.size || [...sessions.values()].some((s) => active(s) && s.status.state === "preparing"))
@@ -149,14 +168,8 @@ export async function prepareOldSession(owner: number, input: ArchiveWorkspaceIn
       .orderBy(desc(flowArchivesTable.periodStart), desc(flowArchivesTable.id));
     if (rows.length !== ids.length) throw new OldSearchError("A selected archive no longer exists or is outside the chosen date/NAS range. Find archives again.", 409);
     const estimate = rows.reduce((n, r) => n + r.originalBytes, 0);
-    const compressed = rows.reduce((n, r) => n + r.compressedBytes, 0);
-    if (rows.reduce((n, r) => n + r.recordCount, 0) > MAX_RECORDS)
-      throw new OldSearchError("Selection exceeds 1,000,000 source records. Prepare fewer archives.");
-    if (estimate > WORKSPACE_BYTES || compressed > 128 * 1024 * 1024)
-      throw new OldSearchError("Selection exceeds 512 MiB expanded or 128 MiB compressed. Prepare fewer archives.");
-    const disk = await statfs(ROOT);
-    if (disk.bavail * disk.bsize < WORKSPACE_BYTES + 1024 * 1024 * 1024)
-      throw new OldSearchError("Not enough temporary disk space. At least 1.5 GiB free is required.", 409);
+    if (await freeBytes() < MIN_FREE_BYTES)
+      throw new OldSearchError("Not enough temporary disk space. At least 5 GiB free is required.", 409);
     const id = randomUUID();
     directory = path.join(ROOT, `${process.pid}-${id}`);
     await mkdir(directory, { mode: 0o700 });
@@ -195,12 +208,14 @@ export async function prepareOldSession(owner: number, input: ArchiveWorkspaceIn
     // Begin after the HTTP handler has returned its accepted response.
     s.preparing = yieldToCollector().then(async () => {
       const file = await open(path.join(s.directory, "records.ndjson"), "wx", 0o600);
-      const seen = new Set<string | number>();
+      const seen = new FlowIdSet();
       const sourceRecords = rows.reduce((n, r) => n + r.recordCount, 0);
       const from = s.status.startAt.getTime(), to = s.status.endAt.getTime();
       let batch = "", batchBytes = 0;
       async function flush() {
         if (!batch) return;
+        if (await freeBytes() - batchBytes < MIN_FREE_BYTES)
+          throw new Error("Search stopped to keep 5 GiB of disk free. Choose a shorter time range.");
         await file.writeFile(batch);
         batch = ""; batchBytes = 0;
       }
@@ -215,20 +230,22 @@ export async function prepareOldSession(owner: number, input: ArchiveWorkspaceIn
           const source = await openArchiveStream(payload);
           if (!source) throw new Error("Archive content is unavailable.");
           let scannedArchive = 0;
-          await consumeArchive(source, WORKSPACE_BYTES, s.abort.signal, async (value) => {
+          await consumeArchive(source, Math.max(MIN_ARCHIVE_GUARD_BYTES, archive.originalBytes), s.abort.signal, async (value) => {
             const row = normalizeArchivedFlow(value, archive.nasName ?? `NAS ${archive.nasId ?? "legacy"}`);
             if (archive.nasId === null) row.nasName = names.get(row.nasId) ?? `NAS ${row.nasId}`;
             ++s.status.scannedRecords;
             ++scannedArchive;
+            // A long preparation is activity: it must not expire midway.
+            if (s.status.scannedRecords % 500 === 0) touch(s);
             if (s.status.scannedRecords % 500 === 0)
               s.status.progressPercent = Math.min(99, Math.floor(s.status.scannedRecords / Math.max(1, sourceRecords) * 100));
-            if (s.status.scannedRecords > MAX_RECORDS) throw new Error("Selection exceeds 1,000,000 source records. Prepare fewer archives.");
             const end = Date.parse(row.endTime);
-            if (end < from || end >= to || (input.nasId !== undefined && row.nasId !== input.nasId) || (input.ipVersion !== undefined && flowIpFamily(row) !== input.ipVersion) || seen.has(row.id)) return;
-            seen.add(row.id);
+            if (end < from || end >= to || (input.nasId !== undefined && row.nasId !== input.nasId) || (input.ipVersion !== undefined && flowIpFamily(row) !== input.ipVersion) || !seen.add(row.id)) return;
             const line = JSON.stringify(row) + "\n";
             const bytes = Buffer.byteLength(line);
-            if (s.status.bytesWritten + bytes > WORKSPACE_BYTES) throw new Error("Temporary data exceeds 512 MiB. Prepare fewer archives.");
+            const used = [...sessions.values()].filter(occupying).reduce((n, w) => n + w.status.bytesWritten, 0);
+            if (used + bytes > WORKSPACE_BYTES)
+              throw new Error("Temporary workspaces reached the shared 30 GiB limit. Release another workspace or choose a shorter time range.");
             s.status.bytesWritten += bytes;
             ++s.status.recordCount;
             batch += line; batchBytes += bytes;
@@ -325,20 +342,33 @@ export async function scanOldWorkspace(s: Workspace, filters: FlowSearch, export
   const rows: ArchivedFlow[] = [];
   const lines = createInterface({ input: createReadStream(path.join(s.directory, "records.ndjson")), crlfDelay: Infinity });
   let total = 0, scanned = 0;
+  // Without criteria the total is already known, so stop once the page is filled.
+  const unfiltered = !exporting && Object.entries(filters).every(([key, value]) =>
+    value === undefined || value === "" || key === "page" || key === "pageSize" ||
+    (key === "ipVersion" && value === s.status.ipVersion));
+  // Cheap text checks skip JSON parsing for lines that cannot match.
+  const needles: string[] = [];
+  if (filters.srcPort !== undefined) needles.push(`"srcPort":${filters.srcPort},`);
+  if (filters.dstPort !== undefined) needles.push(`"dstPort":${filters.dstPort},`);
+  for (const address of [filters.srcIp, filters.dstIp, filters.srcNatIp, filters.dstNatIp]) {
+    const normalized = address ? normalizeIpAddress(address) : "";
+    if (normalized && isIPv4(normalized)) needles.push(normalized);
+  }
   try {
     for await (const line of lines) {
       s.abort.signal.throwIfAborted();
-      const row = JSON.parse(line) as ArchivedFlow;
-      if (matchesArchivedFlow(row, filters)) {
+      const row = needles.every((needle) => line.includes(needle)) ? JSON.parse(line) as ArchivedFlow : null;
+      if (row && matchesArchivedFlow(row, filters)) {
         ++total;
         if (exporting) {
           if (total > EXPORT_LIMIT) throw new OldSearchError("More than 50,000 records match. Narrow the filters before exporting; no truncated export was produced.");
           rows.push(row);
         } else if (total > (page - 1) * pageSize && rows.length < pageSize) rows.push(row);
       }
+      if (unfiltered && rows.length >= pageSize) break;
       if (++scanned % 500 === 0) await yieldToCollector();
     }
-    return { records: rows, total, page, pageSize };
+    return { records: rows, total: unfiltered ? s.status.recordCount : total, page, pageSize };
   } finally { lines.close(); }
 }
 const sweeper = setInterval(() => {

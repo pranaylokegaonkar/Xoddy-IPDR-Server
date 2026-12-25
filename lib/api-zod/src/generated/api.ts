@@ -354,7 +354,7 @@ export const ListOldSearchSessionsResponse = zod.array(ListOldSearchSessionsResp
 
 
 
-export const prepareOldSearchSessionBodyTwoArchiveIdsMax = 100;
+export const prepareOldSearchSessionBodyTwoArchiveIdsMax = 500;
 
 
 

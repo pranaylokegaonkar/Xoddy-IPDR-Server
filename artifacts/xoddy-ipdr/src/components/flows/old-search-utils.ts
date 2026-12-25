@@ -82,7 +82,5 @@ export const ACTIVE_STATES: OldSearchSession["state"][] = ["preparing", "ready"]
 export const isActive = (s?: OldSearchSession | null) => !!s && ACTIVE_STATES.includes(s.state);
 
 export const LAST_SESSION_KEY = "xoddy.oldSearch.lastSessionId";
-export const MAX_ARCHIVES = 100;
-export const MAX_ORIGINAL_BYTES = 512 * 1024 * 1024;
-export const MAX_RECORDS = 1_000_000;
+export const MAX_ARCHIVES = 500;
 export const PAGE_SIZE = 50;

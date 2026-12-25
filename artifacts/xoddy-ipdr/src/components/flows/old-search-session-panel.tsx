@@ -57,7 +57,7 @@ export function OldSearchSessionPanel({ session: s, releasing, busy, onRelease }
             <Progress value={pct} className="h-2" />
             <p className="text-xs text-muted-foreground tabular-nums">
               {pct.toFixed(1)}% / archive {s.processedArchives} of {s.totalArchives} / {nf.format(s.scannedRecords)} scanned
-              / {nf.format(s.recordCount)} kept / {formatBytes(s.bytesWritten)} of ~{formatBytes(s.estimatedBytes)}
+              / {nf.format(s.recordCount)} kept / {formatBytes(s.bytesWritten)} on disk
             </p>
           </div>
         )}
@@ -73,7 +73,7 @@ export function OldSearchSessionPanel({ session: s, releasing, busy, onRelease }
         <p className="text-[11px] leading-relaxed text-muted-foreground border-t border-border pt-3">
           You are searching a temporary copy, not the original data. Selected archives stay locked against deletion
           while this session is active. The workspace expires after 30 minutes without searches or exports (status
-          polling does not extend it) and is lost if the server restarts. Leaving this page does not release it.
+          polling does not extend it) and is lost if the server restarts. The disk limit is shared by all active workspaces. Leaving this page does not release it.
         </p>
       </CardContent>
 

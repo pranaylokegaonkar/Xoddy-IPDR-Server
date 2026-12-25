@@ -12,6 +12,7 @@ import {
 } from "./old-search";
 import { ARCHIVE_LOCK_NAMESPACE, withArchiveDeletionLocks, ArchiveLockedError } from "./archive-locks";
 import { normalizeArchivedFlow } from "./old-search-records";
+import { FlowIdSet } from "./flow-id-set";
 import router from "../routes/old-search";
 import ExcelJS from "exceljs";
 
@@ -34,7 +35,7 @@ function fixtures(t: TestContext, groups: FixtureFlow[][], expandedBytes?: numbe
   let payloadIndex = 0;
   t.mock.method(db, "select", ((fields: Record<string, unknown>) => {
     const selected = "payload" in fields
-      ? [{ payload: gzipSync(JSON.stringify(groups[payloadIndex++])).toString("base64"), storageKey: null }]
+      ? [{ payload: gzipSync(JSON.stringify(groups[payloadIndex++ % groups.length])).toString("base64"), storageKey: null }]
       : groups.map((flows, index) => ({
         id: index + 1, fileName: `fixture-${index}.json.gz`, nasId: 7, nasName: "Fixture NAS", nasIp: "192.0.2.2",
         recordCount: flows.length, originalBytes: expandedBytes ?? Buffer.byteLength(JSON.stringify(flows)),
@@ -127,14 +128,35 @@ test("preparation can be cancelled, oversized selection is rejected and protecti
   assert.equal((await oldSessionStatus(103, next.id)).state, "error");
   assert.equal(clients[1].released, true);
 });
-test("oversized metadata fails before decompression; range and filter validation reject invalid inputs", async (t) => {
-  const clients = fixtures(t, [[row(12)]], WORKSPACE_BYTES + 1);
-  await assert.rejects(prepareOldSession(104, { ...range, archiveIds: [1] }), /512 MiB/);
-  assert.equal(clients[0].released, true);
+test("large source archives are accepted; the shared disk quota applies to kept records", async (t) => {
+  fixtures(t, [[row(12)]], 2 * 1024 * 1024 * 1024);
+  const first = await prepareOldSession(104, { ...range, archiveIds: [1] });
+  await ready(104, first.id);
+  try {
+    // Simulate a first workspace holding the whole quota without writing 30 GiB.
+    await useOldWorkspace(104, first.id, async (s) => { s.status.bytesWritten = WORKSPACE_BYTES; });
+    const second = await prepareOldSession(108, { ...range, archiveIds: [1] });
+    let status = await oldSessionStatus(108, second.id);
+    for (let i = 0; i < 200 && status.state === "preparing"; ++i) {
+      await new Promise((r) => setTimeout(r, 5));
+      status = await oldSessionStatus(108, second.id);
+    }
+    assert.equal(status.state, "error");
+    assert.match(status.error ?? "", /30 GiB/);
+  } finally { await releaseOldSession(104, first.id); }
+});
+test("range and filter validation reject invalid inputs", () => {
   assert.throws(() => validateArchiveRange({ startAt: range.endAt, endAt: range.startAt }), /start/);
   for (const f of [{ page: -1 }, { pageSize: 201 }, { nasId: 1.5 }, { startTime: "25:00" }, { dateFrom: "2026-02-30" },
     { srcPort: -1 }, { srcPort: 1.5 }, { dstPort: 65536 }])
     assert.throws(() => validateOldFilters(f));
+});
+test("flow ID set detects duplicates for numeric and packet IDs", () => {
+  const set = new FlowIdSet();
+  for (const id of [0, 31, 32, 1024, "a:0", "a:1", "a:999999", "b:0"]) {
+    assert.equal(set.add(id), true);
+    assert.equal(set.add(id), false);
+  }
 });
 test("expiry removes temporary data without status polling extending the deadline", async (t) => {
   const clients = fixtures(t, [[row(14)]]);
