@@ -12,7 +12,7 @@ import {
 import { nasStatus } from "../lib/serializers";
 import { collectorPort } from "../lib/collector";
 import { CpuUsageSampler } from "../lib/cpu-usage";
-import { getDiskDayAverage } from "../lib/disk-day-average";
+import { getDiskDayGrowth } from "../lib/disk-day-growth";
 import { ipNetworkLookup, parseNetworkIps } from "../lib/ip-network";
 import { getDashboardFlowMetrics } from "../lib/dashboard-flows";
 import { GetDashboardFlowsResponse, GetDashboardSummaryResponse, GetDashboardStorageResponse } from "@workspace/api-zod";
@@ -165,7 +165,7 @@ router.get("/dashboard/system-resources", async (_req, res) => {
   };
 
   res.setHeader("Cache-Control", "no-store");
-  res.json({ disk: withPercent(disk), memory: withPercent(memory), cpu, diskDayAverage: getDiskDayAverage() });
+  res.json({ disk: withPercent(disk), memory: withPercent(memory), cpu, diskDayGrowth: getDiskDayGrowth() });
 });
 
 export default router;

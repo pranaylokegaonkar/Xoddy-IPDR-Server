@@ -7,11 +7,12 @@
  */
 
 /**
- * Average used disk bytes for the current IST day; null before the first sample.
+ * Change in used disk bytes per IST day (negative when space was freed); null before the first sample.
  * @nullable
  */
-export type SystemResourcesDiskDayAverage = {
-  /** @minimum 0 */
-  used: number;
+export type SystemResourcesDiskDayGrowth = {
+  increase: number;
   since: Date;
+  /** @nullable */
+  yesterday: number | null;
 } | null;

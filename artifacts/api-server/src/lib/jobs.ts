@@ -21,7 +21,7 @@ import { archiveStagedHours, getDirectArchiveStatus } from "./direct-archive";
 import { startPipelineMetrics, refreshPipelineMetrics } from "./pipeline-metrics";
 import { createSystemNotification } from "./system-notification";
 import { startEmailWorker } from "./email-worker";
-import { startDiskDayAverage } from "./disk-day-average";
+import { startDiskDayGrowth } from "./disk-day-growth";
 import { startNasClockCheck } from "./nas-clock-check";
 
 const COMPRESSION_INTERVAL_MS = 1000 * 60;
@@ -462,7 +462,7 @@ async function hasCompressibleBacklog(): Promise<boolean> {
 }
 
 export function startJobs(): void {
-  void startDiskDayAverage();
+  void startDiskDayGrowth();
   startNasClockCheck();
   startPipelineMetrics();
   startEmailWorker();

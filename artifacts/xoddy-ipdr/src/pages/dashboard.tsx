@@ -263,7 +263,7 @@ export default function Dashboard() {
             title="Disk Space"
             icon={HardDrive}
             data={resources?.disk}
-            dayAverage={resources?.diskDayAverage ?? null}
+            dayGrowth={resources?.diskDayGrowth ?? null}
             loading={isLoadingResources}
             formatBytes={formatBytes}
           />
@@ -298,7 +298,10 @@ export default function Dashboard() {
   );
 }
 
-function ResourceCard({ title, icon: Icon, data, loading, formatBytes, dayAverage }: any) {
+function ResourceCard({ title, icon: Icon, data, loading, formatBytes, dayGrowth }: any) {
+  // Disk use can also shrink (compression, cleanup), so keep the sign.
+  const formatChange = (bytes: number) =>
+    `${bytes < 0 ? "−" : "+"}${Math.abs(bytes) < 1 ? "0 B" : formatBytes(Math.abs(bytes))}`;
   const percent = data ? Math.min(100, Math.max(0, data.percent)) : 0;
   const high = percent >= 90;
   const mid = percent >= 75 && percent < 90;
@@ -327,13 +330,14 @@ function ResourceCard({ title, icon: Icon, data, loading, formatBytes, dayAverag
                 <span className="text-3xl font-bold tracking-tight">{formatBytes(data.used)}</span>
                 <span className="text-sm text-muted-foreground">used of {formatBytes(data.total)}</span>
               </div>
-              {dayAverage !== undefined && (
+              {dayGrowth !== undefined && (
                 <div className="text-right">
-                  <p className="text-xs text-muted-foreground">24h average (00:00–24:00)</p>
-                  <p className="text-sm font-semibold tabular-nums">{dayAverage ? formatBytes(dayAverage.used) : "Collecting…"}</p>
-                  {dayAverage && (
+                  <p className="text-xs text-muted-foreground">Today's increase (since 00:00)</p>
+                  <p className="text-sm font-semibold tabular-nums">{dayGrowth ? formatChange(dayGrowth.increase) : "Collecting…"}</p>
+                  {dayGrowth && (
                     <p className="text-[11px] text-muted-foreground">
-                      sampled since {new Date(dayAverage.since).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })} IST
+                      measured from {new Date(dayGrowth.since).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })} IST
+                      {" · "}yesterday: {dayGrowth.yesterday === null ? "no data" : formatChange(dayGrowth.yesterday)}
                     </p>
                   )}
                 </div>

@@ -101,7 +101,7 @@ export * from './sslDomainInputCertificateType';
 export * from './sslDomainStatus';
 export * from './systemResources';
 export * from './systemResourcesCpu';
-export * from './systemResourcesDiskDayAverage';
+export * from './systemResourcesDiskDayGrowth';
 export * from './systemUser';
 export * from './systemUserUserType';
 export * from './topTalker';
